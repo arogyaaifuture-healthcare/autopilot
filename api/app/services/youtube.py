@@ -45,7 +45,16 @@ async def fetch_channel(token: str, max_videos: int = 100) -> dict:
         if r.status_code == 401:
             raise YouTubeError("YouTube authorization expired. Disconnect and reconnect YouTube.")
         if r.status_code == 403:
-            raise YouTubeError("YouTube access was denied. Enable YouTube Data API v3 and make sure this account can access a YouTube channel.")
+            detail = r.json().get("error", {})
+            reason = next((e.get("reason") for e in detail.get("errors", []) if e.get("reason")), None)
+            message = detail.get("message")
+            if reason == "accessNotConfigured":
+                raise YouTubeError("YouTube Data API v3 is not enabled for this Google Cloud project.")
+            if reason in ("youtubeSignupRequired", "forbidden", "insufficientPermissions"):
+                raise YouTubeError("This Google account cannot access a YouTube channel. Create or connect a YouTube channel, then reconnect.")
+            if reason:
+                raise YouTubeError(f"YouTube API denied access ({reason}).")
+            raise YouTubeError(message or "YouTube access was denied. Check API access for this Google account.")
         if r.status_code != 200:
             raise YouTubeError("YouTube channel lookup failed. Please try reconnecting YouTube.")
         if not r.json().get("items"):

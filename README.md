@@ -24,6 +24,8 @@ Provider credentials belong only in the local `.env` file.
 1. Open [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
 2. Configure the **OAuth consent screen** and add the Google accounts that will test the app while it is in Testing mode.
 3. Enable **YouTube Data API v3** and **YouTube Analytics API**.
+   Direct YouTube Data API link for project `828866714183`:
+   `https://console.cloud.google.com/apis/library/youtube.googleapis.com?project=828866714183`
 4. Under **APIs & Services > Credentials**, create an **OAuth 2.0 Client ID** with application type **Web application**.
 5. Add this exact Authorized redirect URI:
    `http://localhost:8000/auth/google/callback`
