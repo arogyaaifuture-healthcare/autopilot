@@ -164,6 +164,9 @@ async def google_callback(request: Request, code: str = "", state: str = "", err
         if t.status_code != 200:
             return _fail("youtube_failed")
         tok = t.json()
+        granted_scopes = tok.get("scope", "")
+        if "youtube.readonly" not in granted_scopes:
+            return _fail("youtube_permissions")
         info = (await c.get("https://openidconnect.googleapis.com/v1/userinfo",
                             headers={"Authorization": f"Bearer {tok['access_token']}"})).json()
     if "sub" not in info:

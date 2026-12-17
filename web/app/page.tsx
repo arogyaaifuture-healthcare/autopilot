@@ -9,6 +9,7 @@ const ERRORS: Record<string, string> = {
   youtube_denied: "YouTube sign-in was cancelled. No changes were made.",
   youtube_failed: "We couldn't complete YouTube sign-in. Please try again.",
   youtube_not_configured: "YouTube sign-in isn't set up yet on this server.",
+  youtube_permissions: "YouTube permission was not granted. Reconnect and allow the YouTube and channel-access permissions.",
   instagram_denied: "Instagram sign-in was cancelled. No changes were made.",
   instagram_failed: "We couldn't complete Instagram sign-in. Instagram needs a Business or Creator account.",
   instagram_not_configured: "Instagram sign-in isn't set up yet on this server.",
