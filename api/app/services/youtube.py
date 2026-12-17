@@ -42,7 +42,13 @@ async def _get(c: httpx.AsyncClient, url: str, token: str, params: dict):
 async def fetch_channel(token: str, max_videos: int = 100) -> dict:
     async with httpx.AsyncClient(timeout=30) as c:
         r = await _get(c, f"{API}/channels", token, {"part": "snippet,statistics,contentDetails", "mine": "true"})
-        if r.status_code != 200 or not r.json().get("items"):
+        if r.status_code == 401:
+            raise YouTubeError("YouTube authorization expired. Disconnect and reconnect YouTube.")
+        if r.status_code == 403:
+            raise YouTubeError("YouTube access was denied. Enable YouTube Data API v3 and make sure this account can access a YouTube channel.")
+        if r.status_code != 200:
+            raise YouTubeError("YouTube channel lookup failed. Please try reconnecting YouTube.")
+        if not r.json().get("items"):
             raise YouTubeError("No YouTube channel found on this Google account.")
         ch = r.json()["items"][0]
         uploads = ch["contentDetails"]["relatedPlaylists"]["uploads"]
