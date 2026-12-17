@@ -14,6 +14,44 @@ Open http://localhost:3000. Tables are created automatically on first start.
 Without a mail server, confirmation/reset emails are printed in `docker compose logs api` (not needed locally because of DEV_AUTO_VERIFY).
 If you run the web app outside Docker: `cd web && cp .env.local.example .env.local && npm install && npm run dev`.
 
+## Set up YouTube and Instagram login
+
+OAuth login requires provider credentials. The application does not include them and should never store them in Git.
+Provider credentials belong only in the local `.env` file.
+
+### YouTube / Google
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
+2. Configure the **OAuth consent screen** and add the Google accounts that will test the app while it is in Testing mode.
+3. Enable **YouTube Data API v3** and **YouTube Analytics API**.
+4. Under **APIs & Services > Credentials**, create an **OAuth 2.0 Client ID** with application type **Web application**.
+5. Add this exact Authorized redirect URI:
+   `http://localhost:8000/auth/google/callback`
+6. Put the generated values in `.env`:
+   ```text
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=...
+   ```
+
+### Instagram
+
+1. Open [Meta for Developers](https://developers.facebook.com/apps/) and create an app.
+2. Add **Instagram API with Instagram Login** (Business Login for Instagram).
+3. Configure a valid OAuth redirect URI for the app:
+   `http://localhost:8000/auth/instagram/callback`
+4. Add an Instagram **Business or Creator** account and its test access as required by Meta's app review/testing configuration.
+5. Put the generated values in `.env`:
+   ```text
+   INSTAGRAM_APP_ID=...
+   INSTAGRAM_APP_SECRET=...
+   ```
+
+After changing `.env`, restart the containers:
+
+```bash
+docker compose up -d --build
+```
+
 ## Keys and what each one unlocks (all optional except as noted)
 | Setting | Needed for | Where to get it |
 |---|---|---|
