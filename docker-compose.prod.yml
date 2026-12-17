@@ -1,0 +1,16 @@
+# Production-style overrides:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --scale worker=4
+# Scale workers with CPU: each worker renders scenes in parallel. For several machines put MEDIA_DIR on a shared filesystem (e.g. AWS EFS / NFS)
+# mounted at the same path on every API and worker host, use a managed Postgres + Redis, and run the API behind a load balancer using /ready.
+services:
+  api:
+    restart: unless-stopped
+    environment: { COOKIE_SECURE: "true", ALLOW_INSECURE_DEV: "false", AUTO_CREATE_TABLES: "false" }
+    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"], interval: 15s, timeout: 5s, retries: 5 }
+  worker:
+    restart: unless-stopped
+    environment: { COOKIE_SECURE: "true", ALLOW_INSECURE_DEV: "false", AUTO_CREATE_TABLES: "false" }
+    deploy: { replicas: 2 }
+  db:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped

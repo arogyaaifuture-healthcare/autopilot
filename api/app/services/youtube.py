@@ -1,0 +1,103 @@
+from datetime import datetime, timedelta, timezone
+
+import httpx
+
+from ..config import settings
+from ..models import OAuthAccount
+from ..security import decrypt, encrypt
+from .pure import clean, iso_duration_seconds
+
+API = "https://www.googleapis.com/youtube/v3"
+ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
+
+
+class YouTubeError(Exception):
+    pass
+
+
+async def access_token(db, acct: OAuthAccount) -> str:
+    if acct.expires_at and acct.expires_at > datetime.now(timezone.utc) + timedelta(seconds=60):
+        return decrypt(acct.access_token_enc)
+    refresh = decrypt(acct.refresh_token_enc)
+    if not refresh:
+        raise YouTubeError("YouTube connection expired. Please reconnect YouTube.")
+    async with httpx.AsyncClient(timeout=15) as c:
+        r = await c.post("https://oauth2.googleapis.com/token", data={
+            "client_id": settings.google_client_id, "client_secret": settings.google_client_secret,
+            "refresh_token": refresh, "grant_type": "refresh_token"})
+    if r.status_code != 200:
+        raise YouTubeError("YouTube connection expired. Please reconnect YouTube.")
+    j = r.json()
+    acct.access_token_enc = encrypt(j["access_token"])
+    acct.expires_at = datetime.now(timezone.utc) + timedelta(seconds=j.get("expires_in", 3600))
+    await db.commit()
+    return j["access_token"]
+
+
+async def _get(c: httpx.AsyncClient, url: str, token: str, params: dict):
+    r = await c.get(url, params=params, headers={"Authorization": f"Bearer {token}"})
+    return r
+
+
+async def fetch_channel(token: str, max_videos: int = 100) -> dict:
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await _get(c, f"{API}/channels", token, {"part": "snippet,statistics,contentDetails", "mine": "true"})
+        if r.status_code != 200 or not r.json().get("items"):
+            raise YouTubeError("No YouTube channel found on this Google account.")
+        ch = r.json()["items"][0]
+        uploads = ch["contentDetails"]["relatedPlaylists"]["uploads"]
+        ids, page = [], None
+        while len(ids) < max_videos:
+            p = {"part": "contentDetails", "playlistId": uploads, "maxResults": 50}
+            if page:
+                p["pageToken"] = page
+            pr = (await _get(c, f"{API}/playlistItems", token, p)).json()
+            ids += [i["contentDetails"]["videoId"] for i in pr.get("items", [])]
+            page = pr.get("nextPageToken")
+            if not page:
+                break
+        videos = []
+        for i in range(0, len(ids[:max_videos]), 50):
+            vr = (await _get(c, f"{API}/videos", token, {"part": "snippet,statistics,contentDetails", "id": ",".join(ids[i:i + 50])})).json()
+            for v in vr.get("items", []):
+                st = v.get("statistics", {})
+                videos.append({"id": v["id"], "title": clean(v["snippet"]["title"], 150), "published": v["snippet"]["publishedAt"],
+                               "views": int(st.get("viewCount", 0)), "likes": int(st.get("likeCount", 0)),
+                               "comments": int(st.get("commentCount", 0)), "seconds": iso_duration_seconds(v["contentDetails"]["duration"]),
+                               "category": v["snippet"].get("categoryId")})
+        return {"channel": {"id": ch["id"], "title": clean(ch["snippet"]["title"], 100), "description": clean(ch["snippet"].get("description"), 500),
+                            "subscribers": int(ch["statistics"].get("subscriberCount", 0)), "country": ch["snippet"].get("country")},
+                "videos": videos}
+
+
+async def fetch_audience(token: str) -> dict | None:
+    """Needs yt-analytics.readonly. Returns None (not an error) if unavailable, e.g. too little data or scope not granted."""
+    end = datetime.now(timezone.utc).date() - timedelta(days=2)
+    start = end - timedelta(days=90)
+    base = {"ids": "channel==MINE", "startDate": str(start), "endDate": str(end)}
+    out = {}
+    async with httpx.AsyncClient(timeout=30) as c:
+        a = await _get(c, ANALYTICS, token, {**base, "dimensions": "ageGroup,gender", "metrics": "viewerPercentage"})
+        b = await _get(c, ANALYTICS, token, {**base, "dimensions": "country", "metrics": "views", "sort": "-views", "maxResults": 5})
+    if a.status_code != 200 and b.status_code != 200:
+        return None
+    if a.status_code == 200:
+        out["age_gender"] = [{"age": r[0].replace("age", ""), "gender": r[1], "pct": round(r[2], 1)} for r in a.json().get("rows", [])]
+    if b.status_code == 200:
+        out["countries"] = [{"country": r[0], "views": r[1]} for r in b.json().get("rows", [])]
+    return out or None
+
+
+async def most_popular(token: str, region: str, category: str | None, n: int = 20) -> list[dict]:
+    params = {"part": "snippet,statistics", "chart": "mostPopular", "regionCode": region, "maxResults": n}
+    if category:
+        params["videoCategoryId"] = category
+    async with httpx.AsyncClient(timeout=20) as c:
+        r = await _get(c, f"{API}/videos", token, params)
+        if r.status_code != 200 and category:  # some categories have no chart in some regions
+            params.pop("videoCategoryId")
+            r = await _get(c, f"{API}/videos", token, params)
+    if r.status_code != 200:
+        return []
+    return [{"title": clean(v["snippet"]["title"], 120), "channel": clean(v["snippet"]["channelTitle"], 60),
+             "views": int(v.get("statistics", {}).get("viewCount", 0)), "published": v["snippet"]["publishedAt"]} for v in r.json().get("items", [])]

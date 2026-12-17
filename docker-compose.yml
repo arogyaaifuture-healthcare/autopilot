@@ -1,0 +1,61 @@
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: cf, POSTGRES_PASSWORD: cf, POSTGRES_DB: cf }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cf -d cf"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  api:
+    build: { context: ., dockerfile: api/Dockerfile }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://cf:cf@db:5432/cf
+      REDIS_URL: redis://redis:6379/0
+      MEDIA_DIR: /data/media
+      MUSIC_DIR: /data/music
+    volumes: ["media:/data/media", "./music:/data/music:ro"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  worker:
+    build: { context: ., dockerfile: api/Dockerfile }
+    command: python workers/worker.py
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://cf:cf@db:5432/cf
+      REDIS_URL: redis://redis:6379/0
+      MEDIA_DIR: /data/media
+      MUSIC_DIR: /data/music
+    volumes: ["media:/data/media", "./music:/data/music:ro"]
+    depends_on:
+      api:
+        condition: service_healthy
+  web:
+    build: { context: web, args: { NEXT_PUBLIC_API_URL: "http://localhost:8000" } }
+    depends_on:
+      api:
+        condition: service_healthy
+    ports: ["3000:3000"]
+volumes:
+  pgdata:
+  media:

@@ -1,0 +1,71 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    database_url: str = "postgresql+asyncpg://cf:cf@localhost:5432/cf"
+    redis_url: str = "redis://localhost:6379/0"
+    jwt_secret: str = "change-me"
+    fernet_key: str = ""  # python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"
+    web_url: str = "http://localhost:3000"
+    api_url: str = "http://localhost:8000"
+    cookie_secure: bool = False
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    instagram_app_id: str = ""
+    instagram_app_secret: str = ""
+    signup_bonus_credits: int = 20
+    rate_limit_per_minute: int = 120
+    max_video_minutes: int = 30
+    anthropic_api_key: str = ""
+    llm_model: str = "claude-sonnet-5-5"
+    analysis_ttl_hours: int = 24
+    topics_credit_cost: int = 2
+    cookie_domain: str = ""          # production: ".yourdomain.com" so app. and api. subdomains share the session
+    dev_auto_verify: bool = False      # LOCAL TESTING ONLY: treat new email accounts as confirmed (no mail server needed)
+    allow_insecure_dev: bool = False  # lets the API boot with placeholder secrets (local only)
+    auto_create_tables: bool = True   # dev convenience. Production: false + `alembic upgrade head`
+    smtp_host: str = ""               # empty = emails are written to the server log (dev only)
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    mail_from: str = "CreatorFlow <no-reply@localhost>"
+    eleven_api_key: str = ""
+    eleven_model_id: str = "eleven_v3"   # Bengali and Punjabi are listed for eleven_v3 only (not multilingual_v2)
+    eleven_default_voice_id: str = ""
+    pexels_api_key: str = ""
+    pixabay_api_key: str = ""
+    openai_api_key: str = ""
+    openai_image_model: str = "gpt-image-2.5-sunburst"   # gpt-image-1 was retired; check OpenAI's current model list
+    openai_image_quality: str = "low"
+    ai_image_credits: int = 2            # PLACEHOLDER: set from OpenAI's real price for your quality setting
+    seo_credit_cost: int = 1
+    pexels_hourly_budget: int = 150      # Pexels free tier is 200 requests/hour; keep headroom
+    media_dir: str = "./media"
+    music_dir: str = "./music"           # put tracks you hold a licence for here; optional
+    fonts_dir: str = ""                  # optional extra subtitle fonts
+    render_parallel: int = 0             # 0 = auto (CPU cores / 2)
+    runway_api_key: str = ""
+    runway_model: str = "gen4_turbo"
+    ai_clip_seconds: int = 5
+    ai_clip_credits: int = 10            # per animated clip, on top of nothing else: the still is included. PLACEHOLDER price
+    sarvam_api_key: str = ""
+    sarvam_model: str = "bulbul:v3"
+    sarvam_speaker: str = "shubh"
+    public_base_url: str = ""            # must be reachable from the internet for Instagram publishing (defaults to API_URL)
+    instagram_graph_version: str = "v25.0"
+    sentry_dsn: str = ""
+    metrics_token: str = ""              # if set, /metrics requires 'Authorization: Bearer <token>'
+    db_pool_size: int = 10
+    db_max_overflow: int = 10
+    log_json: bool = True
+    autopilot_tick_seconds: int = 30
+    email_reply_credits: int = 1
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
+
+
+settings = Settings()

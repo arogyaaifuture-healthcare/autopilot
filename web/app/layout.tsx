@@ -1,0 +1,16 @@
+import "./globals.css";
+import type { ReactNode } from "react";
+
+export const metadata = { title: "CreatorFlow – AI videos, on autopilot", description: "Turn your channel's data into ready-to-post videos." };
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <div className="aurora" aria-hidden="true" />
+        <div className="grain" aria-hidden="true" />
+        <main>{children}</main>
+      </body>
+    </html>
+  );
+}
