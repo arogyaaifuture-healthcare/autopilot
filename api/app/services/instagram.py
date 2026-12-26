@@ -107,10 +107,10 @@ what_works (3 items, evidence from top_videos), gaps (3 content opportunities no
     data = {"platform": "instagram", "channel": {"id": a.provider_user_id, "title": prof.get("username", ""), "description": clean(prof.get("biography"), 300),
                                                   "subscribers": int(prof.get("followers_count") or 0), "country": None},
             "metrics": metrics, "audience": None, "insight": insight, "needs_analytics_scope": False}
-    row = await db.get(ChannelProfile, job.user_id)
+    row = await db.get(ChannelProfile, (job.user_id, "instagram"))
     if row:
         row.data, row.analyzed_at = data, datetime.now(timezone.utc)
     else:
-        db.add(ChannelProfile(user_id=job.user_id, data=data))
+        db.add(ChannelProfile(user_id=job.user_id, channel_id="instagram", data=data))
     await db.commit()
     return {"niche": insight.get("niche"), "videos_analysed": metrics["video_count"]}

@@ -1,3 +1,4 @@
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,7 +31,7 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     mail_from: str = "CreatorFlow <no-reply@localhost>"
-    eleven_api_key: str = ""
+    eleven_api_key: str = Field(default="", validation_alias=AliasChoices("ELEVENLABS_API_KEY", "ELEVEN_API_KEY"))
     eleven_model_id: str = "eleven_v3"   # Bengali and Punjabi are listed for eleven_v3 only (not multilingual_v2)
     eleven_default_voice_id: str = ""
     pexels_api_key: str = ""
@@ -61,8 +62,6 @@ class Settings(BaseSettings):
     log_json: bool = True
     autopilot_tick_seconds: int = 30
     email_reply_credits: int = 1
-    stripe_secret_key: str = ""
-    stripe_webhook_secret: str = ""
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""

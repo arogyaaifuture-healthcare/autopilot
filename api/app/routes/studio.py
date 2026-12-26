@@ -14,9 +14,9 @@ from .. import credits
 from ..config import settings
 from ..db import get_db
 from ..deps import rate_limit
-from ..models import ChannelProfile, Job, OAuthAccount, Script, Topic, User, Video
+from ..models import Job, OAuthAccount, Script, Topic, User, Video
 from ..providers import registry
-from ..services import costing, keys, tts
+from ..services import channels, costing, keys, tts
 from ..services.pure_upload import validate_upload
 from .core import LANGS
 
@@ -29,6 +29,7 @@ async def _enqueue(db: AsyncSession, user: User, kind: str, payload: dict, cost:
     active = await db.scalar(select(Job).where(Job.user_id == user.id, Job.kind == kind, Job.status.in_(["queued", "running"])))
     if active:  # no double-clicks, no double charges
         return {"id": active.id, "status": active.status, "credits_reserved": 0, "already_running": True}
+    payload = {**payload, "channel_id": await channels.current_channel_id(db, user.id)}   # switching channel later must not affect this job
     job = Job(user_id=user.id, kind=kind, payload=payload, credits_reserved=cost)
     db.add(job)
     try:
@@ -51,16 +52,34 @@ async def _enqueue(db: AsyncSession, user: User, kind: str, payload: dict, cost:
 async def analyze(platform: str | None = None, user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
     if platform not in (None, "youtube", "instagram"):
         raise HTTPException(400, "Platform must be youtube or instagram")
-    prof = await db.get(ChannelProfile, user.id)
+    prof = await channels.load_profile(db, user.id, platform)
     fresh = prof and prof.analyzed_at > datetime.now(timezone.utc) - timedelta(hours=settings.analysis_ttl_hours)
-    if fresh and (platform is None or prof.data.get("platform", "youtube") == platform):
+    if fresh:
         return {"cached": True}
     return await _enqueue(db, user, "analyze_channel", {"platform": platform} if platform else {}, 0)
 
 
+@router.get("/channels")
+async def list_channels(user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
+    current = await channels.google_account(db, user.id)
+    return [{"id": a.id, "channel_id": a.channel_id, "title": a.channel_title or a.display_name, "selected": bool(current and a.id == current.id),
+             "can_upload": "youtube.upload" in (a.scopes or "")} for a in await channels.google_accounts(db, user.id)]
+
+
+@router.post("/channels/{account_id}/select")
+async def select_channel(account_id: str, user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
+    rows = await channels.google_accounts(db, user.id)
+    if not any(a.id == account_id for a in rows):
+        raise HTTPException(404, "Channel not found")
+    for a in rows:
+        a.selected = a.id == account_id
+    await db.commit()
+    return {"ok": True}
+
+
 @router.get("/channel")
 async def channel(user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
-    prof = await db.get(ChannelProfile, user.id)
+    prof = await channels.load_profile(db, user.id)
     return {"profile": prof.data if prof else None, "analyzed_at": prof.analyzed_at if prof else None}
 
 
@@ -70,7 +89,7 @@ class TopicsIn(BaseModel):
 
 @router.post("/topics/generate")
 async def gen_topics(body: TopicsIn, user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
-    if not await db.get(ChannelProfile, user.id):
+    if not await channels.load_profile(db, user.id):
         raise HTTPException(400, "Analyse your channel first")
     return await _enqueue(db, user, "find_topics", {"count": body.count}, settings.topics_credit_cost)
 
@@ -78,7 +97,9 @@ async def gen_topics(body: TopicsIn, user: User = Depends(rate_limit), db: Async
 @router.get("/topics")
 async def topics(user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
     rows = (await db.scalars(select(Topic).where(Topic.user_id == user.id, Topic.status != "rejected").order_by(Topic.created_at.desc()).limit(50))).all()
-    return [{**t.data, "id": t.id, "title": t.title, "status": t.status} for t in rows]  # our fields win over model output
+    cid = await channels.current_channel_id(db, user.id)
+    return [{**t.data, "id": t.id, "title": t.title, "status": t.status} for t in rows
+            if (t.data or {}).get("channel_id", "") in ("", cid)]  # our fields win over model output
 
 
 @router.post("/topics/{tid}/{action}")
@@ -308,8 +329,8 @@ async def thumb_file(vid: str, idx: int, user: User = Depends(rate_limit), db: A
     return FileResponse(p, media_type="image/jpeg")
 
 
-async def _yt_account(user: User, db: AsyncSession):
-    return await db.scalar(select(OAuthAccount).where(OAuthAccount.user_id == user.id, OAuthAccount.provider == "google"))
+async def _yt_account(user: User, db: AsyncSession, channel_id: str | None = None):
+    return await channels.google_account(db, user.id, channel_id)
 
 
 @router.get("/youtube/status")
@@ -334,7 +355,7 @@ class UploadIn(BaseModel):
 @router.post("/videos/{vid}/upload")
 async def upload(vid: str, body: UploadIn, user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
     v = await _owned_video(vid, user, db)
-    a = await _yt_account(user, db)
+    a = await _yt_account(user, db, (v.meta or {}).get("channel_id"))
     if not a or "youtube.upload" not in (a.scopes or ""):
         raise HTTPException(409, "Allow uploads first")
     if v.youtube and not body.again:

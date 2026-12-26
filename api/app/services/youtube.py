@@ -39,6 +39,17 @@ async def _get(c: httpx.AsyncClient, url: str, token: str, params: dict):
     return r
 
 
+async def my_channel(token: str) -> tuple[str, str]:
+    """(channel id, title) for this token, or ("", "") when it can't be read. Sign-in must not fail because of this."""
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            r = await _get(c, f"{API}/channels", token, {"part": "snippet", "mine": "true"})
+        item = r.json()["items"][0]
+        return item["id"], clean(item["snippet"]["title"], 200)
+    except (httpx.HTTPError, KeyError, IndexError, ValueError):
+        return "", ""
+
+
 async def fetch_channel(token: str, max_videos: int = 100) -> dict:
     async with httpx.AsyncClient(timeout=30) as c:
         r = await _get(c, f"{API}/channels", token, {"part": "snippet,statistics,contentDetails", "mine": "true"})

@@ -3,11 +3,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
-from sqlalchemy import select
 
 from ..config import settings
-from ..models import OAuthAccount, Video
+from ..models import Video
 from .pure_upload import UploadError, resumable_send, validate_upload, friendly_error
+from .channels import google_account
 from .youtube import YouTubeError, access_token
 
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
@@ -17,9 +17,9 @@ async def upload_video(db, job) -> dict:
     v = await db.get(Video, job.payload["video_id"])
     if not v or v.user_id != job.user_id:
         raise ValueError("Video not found.")
-    acct = await db.scalar(select(OAuthAccount).where(OAuthAccount.user_id == job.user_id, OAuthAccount.provider == "google"))
+    acct = await google_account(db, job.user_id, (v.meta or {}).get("channel_id"))   # only ever the channel it was made for
     if not acct:
-        raise YouTubeError("Connect your YouTube channel first.")
+        raise YouTubeError("The YouTube channel for this video is not connected. Connect it again in Account.")
     if "youtube.upload" not in (acct.scopes or ""):
         raise YouTubeError("Allow uploads first (Studio > Publish > Allow uploads).")
     path = Path(settings.media_dir) / v.rel_dir / "final.mp4"

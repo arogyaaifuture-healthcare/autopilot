@@ -12,7 +12,7 @@ from ..db import get_db
 from ..deps import rate_limit
 from ..models import AutopilotPlan, AutopilotRun, ChannelProfile, EmailAutomation, EmailLog, OAuthAccount, User
 from ..security import encrypt
-from ..services import autopilot, email_assistant, keys, pure_schedule as S
+from ..services import autopilot, channels, email_assistant, keys, pure_schedule as S
 
 router = APIRouter(prefix="/automation", tags=["automation"])
 MAX_PLANS = 3
@@ -38,8 +38,8 @@ class PlanIn(BaseModel):
     enabled: bool = False
 
 
-async def _own_plan(pid: str, user: User, db: AsyncSession) -> AutopilotPlan:
-    p = await db.get(AutopilotPlan, pid)
+async def _own_plan(pid: str, user: User, db: AsyncSession, lock: bool = False) -> AutopilotPlan:
+    p = await db.get(AutopilotPlan, pid, with_for_update=lock)
     if not p or p.user_id != user.id:
         raise HTTPException(404, "Plan not found")
     return p
@@ -50,12 +50,15 @@ async def _readiness(user: User, db: AsyncSession, cfg: dict | None) -> list[dic
     cfg = cfg or {}
     targets = cfg.get("targets", ["youtube"])
     plat = (cfg.get("platform") or ("youtube" if "google" in accts else "instagram"))
+    mine = await channels.google_account(db, user.id, cfg.get("channel_id"))
+    if mine:
+        accts["google"] = mine
     checks = [
         {"ok": user.email_verified, "label": "Email confirmed", "fix": "/settings"},
-        {"ok": ("google" in accts) if plat == "youtube" else ("instagram" in accts), "label": f"{plat.title()} connected for channel analysis", "fix": "/studio"},
+        {"ok": bool(mine) if plat == "youtube" else ("instagram" in accts), "label": f"{plat.title()} connected for channel analysis", "fix": "/studio"},
     ]
     if "youtube" in targets:
-        checks.append({"ok": bool(accts.get("google") and "youtube.upload" in (accts["google"].scopes or "")), "label": "YouTube uploads allowed", "fix": "/studio"})
+        checks.append({"ok": bool(mine and "youtube.upload" in (mine.scopes or "")), "label": "YouTube uploads allowed", "fix": "/studio"})
     if "instagram" in targets:
         checks.append({"ok": bool(accts.get("instagram") and "content_publish" in (accts["instagram"].scopes or "")), "label": "Instagram publishing allowed", "fix": "/studio"})
     bal = await credits.balance(db, user.id)
@@ -119,9 +122,41 @@ async def update_plan(pid: str, body: PlanIn, user: User = Depends(rate_limit), 
     return _plan_dict(p)
 
 
+async def _review_run(rid: str, user: User, db: AsyncSession, allowed: tuple = ("review",)) -> AutopilotRun:
+    run = await db.get(AutopilotRun, rid, with_for_update=True)
+    if not run or run.user_id != user.id:
+        raise HTTPException(404, "Run not found")
+    if run.status not in allowed:
+        raise HTTPException(409, "This run is not waiting for approval")
+    return run
+
+
+@router.post("/runs/{rid}/approve")
+async def approve_run(rid: str, user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
+    run = await _review_run(rid, user, db)
+    await autopilot.approve_run(db, run)
+    await db.commit()
+    return _run_dict(run)
+
+
+@router.post("/runs/{rid}/reject")
+async def reject_run(rid: str, user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
+    run = await _review_run(rid, user, db, ("review", "waiting"))
+    if any(d.get("started") and not d.get("done") for d in (run.result or {}).get("deferred", [])):
+        raise HTTPException(409, "This post is being uploaded right now and can no longer be cancelled.")
+    note = ("You cancelled the scheduled post. Anything already uploaded or scheduled on YouTube stays there." if run.status == "waiting"
+            else "You chose not to publish this. The video is saved in Studio.")
+    run.status, run.error, run.finished_at, run.due_at = "failed", note, datetime.now(timezone.utc), None
+    await db.commit()
+    return _run_dict(run)
+
+
 @router.delete("/autopilot/{pid}")
 async def delete_plan(pid: str, user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
-    await db.delete(await _own_plan(pid, user, db))
+    p = await _own_plan(pid, user, db, lock=True)     # same lock as queue_run, so no run can start meanwhile
+    if await db.scalar(select(AutopilotRun.id).where(AutopilotRun.plan_id == p.id, AutopilotRun.status.in_(["queued", "running"])).limit(1)):
+        raise HTTPException(409, "A video is being made for this plan right now. Turn the plan off and delete it when the run has finished.")
+    await db.delete(p)
     await db.commit()
     return {"ok": True}
 

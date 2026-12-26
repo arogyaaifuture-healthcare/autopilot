@@ -6,7 +6,6 @@ import hashlib
 import hmac
 import json
 import os
-import time
 
 import pytest
 
@@ -17,12 +16,13 @@ pytestmark = pytest.mark.skipif(not URL, reason="set TEST_DATABASE_URL to run th
 def test_full_flow():
     from cryptography.fernet import Fernet
     os.environ.update(DATABASE_URL=URL, ALLOW_INSECURE_DEV="true", FERNET_KEY=Fernet.generate_key().decode(),
-                      STRIPE_WEBHOOK_SECRET="whsec_t", STRIPE_SECRET_KEY="sk_test_x")
+                      RAZORPAY_WEBHOOK_SECRET="whsec_t")
 
     async def run():
         import httpx
         from app.db import Base, engine
         from app.main import app
+        await engine.dispose(close=False)
         async with engine.begin() as c:
             await c.run_sync(Base.metadata.drop_all)
             await c.run_sync(Base.metadata.create_all)
@@ -63,15 +63,14 @@ def test_full_flow():
             a2 = (await h.post("/studio/channel/analyze", json={})).json()
             assert a2.get("already_running") and a2["id"] == a1["id"]
 
-            # stripe webhook: bad signature rejected; good one grants once even if replayed
-            evt = {"id": "evt_1", "type": "checkout.session.completed", "data": {"object": {
-                "id": "cs_1", "payment_status": "paid", "amount_total": 900, "currency": "usd",
-                "metadata": {"user_id": me["id"], "pack": "starter"}}}}
+            # razorpay (UPI) webhook: bad signature rejected; good one grants once even if replayed
+            from app.config import settings
+            settings.razorpay_webhook_secret = "whsec_t"
+            evt = {"event": "order.paid", "payload": {"order": {"entity": {"id": "order_1", "amount_paid": 49900, "notes": {"user_id": me["id"], "pack": "starter"}}}}}
             raw = json.dumps(evt).encode()
-            t = int(time.time())
-            sig = f"t={t},v1=" + hmac.new(b"whsec_t", f"{t}.".encode() + raw, hashlib.sha256).hexdigest()
-            assert (await h.post("/billing/webhook/stripe", content=raw, headers={"stripe-signature": "t=1,v1=bad"})).status_code == 400
+            sig = hmac.new(b"whsec_t", raw, hashlib.sha256).hexdigest()
+            assert (await h.post("/billing/webhook/razorpay", content=raw, headers={"x-razorpay-signature": "bad"})).status_code == 400
             for _ in range(2):
-                assert (await h.post("/billing/webhook/stripe", content=raw, headers={"stripe-signature": sig})).status_code == 200
+                assert (await h.post("/billing/webhook/razorpay", content=raw, headers={"x-razorpay-signature": sig})).status_code == 200
             assert (await h.get("/me")).json()["credits"] == bal + 100  # granted exactly once
     asyncio.run(run())

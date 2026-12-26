@@ -3,9 +3,9 @@ import { useCallback, useEffect, useState } from "react";
 import { API, api, signOut } from "../api";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-type Me = { email: string | null; email_verified: boolean; connected: { provider: string; name: string }[] };
+type Me = { email: string | null; email_verified: boolean; connected: { id: string; provider: string; name: string }[] };
 const ERRORS: Record<string, string> = {
-  youtube_other_account: "You already have a different YouTube/Google account connected. Disconnect it first, then connect the new one.",
+  youtube_other_account: "To allow uploads, choose a channel from a Google account you have already connected.",
   instagram_other_account: "You already have a different Instagram account connected. Disconnect it first, then connect the new one.",
   youtube_failed: "We couldn't connect YouTube. Please try again.", instagram_failed: "We couldn't connect Instagram. It needs a Business or Creator account.",
   youtube_denied: "YouTube connection was cancelled.", instagram_denied: "Instagram connection was cancelled.",
@@ -50,10 +50,12 @@ export default function Settings() {
 
       <section className="card"><h2>Connected accounts</h2>
         <p className="hint">One CreatorFlow account can connect your YouTube and Instagram even if they use different email addresses.</p>
-        {["google", "instagram"].map((p) => { const c = me.connected.find((x) => x.provider === p); return (
-          <div className="line" key={p}><div><b>{NAME[p]}</b><small>{c ? c.name : "Not connected"}</small></div>
-            {c ? <button className="btn mini" style={{ width: "auto" }} onClick={() => run(() => api(`/auth/disconnect/${p}`, {}), "Disconnected.")}>Disconnect</button>
-              : <a className="btn primary mini" style={{ width: "auto" }} href={`${API}/auth/${p}/start`}>Connect</a>}</div>); })}
+        {me.connected.map((c) => (
+          <div className="line" key={c.id}><div><b>{NAME[c.provider]}</b><small>{c.name || "Connected"}</small></div>
+            <button className="btn mini" style={{ width: "auto" }} onClick={() => run(() => api(`/auth/disconnect/${c.provider}?account_id=${c.id}`, {}), "Disconnected.")}>Disconnect</button></div>))}
+        <div className="row" style={{ marginTop: 10 }}>
+          <a className="btn primary mini" style={{ width: "auto" }} href={`${API}/auth/google/start`}>{has("google") ? "Add another YouTube channel" : "Connect YouTube"}</a>
+          {!has("instagram") && <a className="btn primary mini" style={{ width: "auto" }} href={`${API}/auth/instagram/start`}>Connect Instagram</a>}</div>
         {has("google") && has("instagram") && <p className="trust" style={{ textAlign: "left" }}>Both are connected to this one account.</p>}
       </section>
 

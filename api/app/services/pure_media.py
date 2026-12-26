@@ -124,7 +124,8 @@ def _ts(t: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{c:02d}"
 
 
-def ass_document(events: list[dict], w: int, h: int, font: str, title: str | None = None, outro: str | None = None, dur: float = 0.0) -> str:
+def ass_document(events: list[dict], w: int, h: int, font: str, title: str | None = None, outro: str | None = None, dur: float = 0.0,
+                 section: str | None = None, animate: bool = False) -> str:
     size = round(min(w, h) * 0.056)
     margin_v = round(h * (0.14 if h > w else 0.08))
     head = (f"[Script Info]\nScriptType: v4.00+\nPlayResX: {w}\nPlayResY: {h}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n"
@@ -142,8 +143,13 @@ def ass_document(events: list[dict], w: int, h: int, font: str, title: str | Non
         body += f"Dialogue: 1,{_ts(0.4)},{_ts(3.6)},Title,,0,0,0,,{{\\fad(500,600)}}{esc(title)}\n"
     if outro and dur > 2.5:
         body += f"Dialogue: 1,{_ts(max(dur - 3.2, 0.2))},{_ts(max(dur - 0.3, 0.5))},Outro,,0,0,0,,{{\\fad(400,400)}}{esc(outro)}\n"
+    if section and dur > 1.5:      # a heading that slides in when a new section starts
+        x, y = round(w * 0.06), round(h * 0.09)
+        body += (f"Dialogue: 1,{_ts(0.2)},{_ts(min(dur - 0.2, 3.0))},Outro,,0,0,0,,"
+                 f"{{\\an7\\move({-w // 2},{y},{x},{y},0,350)\\fad(150,300)}}{esc(section)}\n")
+    pop = "{\\fad(80,60)\\fscx90\\fscy90\\t(0,140,\\fscx100\\fscy100)}" if animate else ""
     for e in events:
-        txt = "\\N".join(l.replace("{", "(").replace("}", ")") for l in e["lines"])
+        txt = pop + "\\N".join(l.replace("{", "(").replace("}", ")") for l in e["lines"])
         body += f"Dialogue: 0,{_ts(e['start'])},{_ts(e['end'])},Default,,0,0,0,,{txt}\n"
     return head + body
 

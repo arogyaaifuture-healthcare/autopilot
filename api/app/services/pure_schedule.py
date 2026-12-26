@@ -38,6 +38,17 @@ def next_run(tz: str, start_time: str, days: list[int], after: datetime) -> date
     raise ValueError("No upcoming run found")
 
 
+def pieces(cfg: dict) -> list[dict]:
+    """The videos one run makes. Shorts are kept at 3 minutes or less."""
+    content = cfg.get("content") or ("shorts" if cfg.get("format") == "portrait" else "long")
+    long = {"kind": "long", "format": "landscape", "minutes": cfg["minutes"]}
+    if content == "long":
+        return [long]
+    if content == "shorts":
+        return [{"kind": "short", "format": "portrait", "minutes": min(cfg["minutes"], 3)}]
+    return [long, {"kind": "short", "format": "portrait", "minutes": 1}]
+
+
 def publish_moment(tz: str, start_time: str, publish_time: str | None, scheduled_for: datetime) -> datetime | None:
     """When the video should go live: the next occurrence of publish_time after the run's local start."""
     if not publish_time:
@@ -79,14 +90,17 @@ def validate_plan(p: dict) -> dict:
         raise ValueError("Unsupported language")
     if not 1 <= minutes <= 30:
         raise ValueError("Video length must be 1 to 30 minutes")
-    fmt, res = c.get("format", "landscape"), int(c.get("resolution", 1080))
-    if fmt not in ("landscape", "portrait") or res not in (720, 1080):
+    content = c.get("content") or ("shorts" if c.get("format") == "portrait" else "long")
+    if content not in ("long", "shorts", "both"):
+        raise ValueError("Choose long video, Shorts or both")
+    fmt, res = "portrait" if content == "shorts" else "landscape", int(c.get("resolution", 1080))
+    if res not in (720, 1080):
         raise ValueError("Choose landscape or portrait, and 720 or 1080")
     targets = [t for t in c.get("targets", ["youtube"]) if t in ("youtube", "instagram")]
     if not targets:
         raise ValueError("Choose where to publish")
-    if "instagram" in targets and fmt != "portrait":
-        raise ValueError("Instagram Reels need the vertical (9:16) format")
+    if "instagram" in targets and content == "long":
+        raise ValueError("Instagram Reels need Shorts (9:16). Choose Shorts or Both.")
     privacy = c.get("privacy", "public")
     if privacy not in ("private", "unlisted", "public"):
         raise ValueError("Privacy must be private, unlisted or public")
@@ -104,7 +118,8 @@ def validate_plan(p: dict) -> dict:
         raise ValueError("Unknown topic strategy")
     return {"name": str(p.get("name") or "My channel")[:100], "tz": p.get("tz", "Asia/Kolkata"), "start_time": p.get("start_time", "07:00"),
             "publish_time": p.get("publish_time") or None, "days": days,
-            "config": {"language": lang, "minutes": minutes, "format": fmt, "resolution": res, "targets": targets, "privacy": privacy,
+            "config": {"language": lang, "minutes": minutes, "content": content, "approval": bool(c.get("approval", False)),
+                       "channel_id": str(c.get("channel_id") or "")[:64], "format": fmt, "resolution": res, "targets": targets, "privacy": privacy,
                        "max_credits_per_run": budget, "music_mood": mood, "style": style, "voice_provider": vp,
                        "voice_id": str(c.get("voice_id") or "")[:64], "mode": c.get("mode", "balanced") if c.get("mode") in ("free", "balanced", "best") else "balanced",
                        "ai_fallback": bool(c.get("ai_fallback", False)), "ai_clips": max(0, min(int(c.get("ai_clips", 0)), 40)),

@@ -36,7 +36,7 @@ def _preview(b: PreviewIn):
 async def me(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     accts = (await db.scalars(select(OAuthAccount).where(OAuthAccount.user_id == user.id))).all()
     return {"id": user.id, "name": user.name, "email": user.email, "email_verified": user.email_verified,
-            "connected": [{"provider": a.provider, "name": a.display_name} for a in accts],
+            "connected": [{"id": a.id, "provider": a.provider, "name": a.channel_title or a.display_name} for a in accts],
             "credits": await credits.balance(db, user.id)}
 
 

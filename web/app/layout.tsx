@@ -9,7 +9,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <div className="aurora" aria-hidden="true" />
         <div className="grain" aria-hidden="true" />
-        <main>{children}</main>
+        <main>{children}<footer className="trust"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer></main>
       </body>
     </html>
   );

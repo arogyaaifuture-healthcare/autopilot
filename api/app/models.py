@@ -27,12 +27,16 @@ class User(Base):
 
 class OAuthAccount(Base):
     __tablename__ = "oauth_accounts"
-    __table_args__ = (UniqueConstraint("provider", "provider_user_id"),)
+    # one Google login can own several YouTube channels (brand accounts), so the channel is part of the identity
+    __table_args__ = (UniqueConstraint("provider", "provider_user_id", "channel_id", name="uq_oauth_identity_channel"),)
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     provider: Mapped[str] = mapped_column(String(20))  # google | instagram
     provider_user_id: Mapped[str] = mapped_column(String(100))
     display_name: Mapped[str] = mapped_column(String(200), default="")
+    channel_id: Mapped[str] = mapped_column(String(64), default="", server_default="")        # YouTube channel; "" for Instagram
+    channel_title: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    selected: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))  # the channel Studio works on
     access_token_enc: Mapped[str] = mapped_column(Text, default="")
     refresh_token_enc: Mapped[str] = mapped_column(Text, default="")
     scopes: Mapped[str] = mapped_column(Text, default="")
@@ -56,7 +60,7 @@ class Job(Base):
     __table_args__ = (
         Index("ix_jobs_status_created", "status", "created_at"),
         Index("uq_jobs_one_active", "user_id", "kind", unique=True,
-              postgresql_where=text("status in ('queued','running') and kind <> 'video'")),
+              postgresql_where=text("status in ('queued','running') and kind not in ('video','autopilot_run')")),
     )
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
@@ -74,6 +78,7 @@ class Job(Base):
 class ChannelProfile(Base):
     __tablename__ = "channel_profiles"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    channel_id: Mapped[str] = mapped_column(String(64), primary_key=True, default="", server_default="")  # one analysis per channel
     data: Mapped[dict] = mapped_column(JSON, default=dict)
     analyzed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
@@ -161,6 +166,9 @@ class AutopilotRun(Base):
     steps: Mapped[list] = mapped_column(JSON, default=list)
     result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     credits_spent: Mapped[int] = mapped_column(Integer, default=0)
+    pending: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)   # paid step in flight: refunded if the worker dies
+    config: Mapped[dict | None] = mapped_column(JSON, nullable=True)                       # plan settings and channel, frozen when queued
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)   # next post still to send
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

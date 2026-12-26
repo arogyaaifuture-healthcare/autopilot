@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .. import credits
 from ..config import settings
-from ..models import Script, Video
+from ..models import Script, Topic, Video
 from . import audiogen, costing, keys, tts
 from .assemble import assemble
 from .pure_media import target_size
@@ -80,10 +80,12 @@ async def produce_video(db, job) -> dict:
     if unused > 0:
         await credits.apply(db, uid, unused, "ai_unused_refund", f"unused:{jid}", jid)
         job.credits_reserved = max(0, job.credits_reserved - unused)
+    topic = await db.get(Topic, script.topic_id)
     v = Video(user_id=uid, script_id=script.id, job_id=jid, title=script.content.get("title") or "Untitled", language=lang,
               fmt=p["format"], resolution=int(p["resolution"]), duration=out["duration"], size_bytes=out["size"], rel_dir=rel,
               attributions=out["attributions"], meta={"scenes": out["scene_meta"], "by_source": out["by_source"], "ai_images": imgs, "ai_clips": clips,
-                                                      "style": style, "voice_provider": provider})
+                                                      "style": style, "voice_provider": provider,
+                                                      "channel_id": (topic.data or {}).get("channel_id", "") if topic else ""})
     db.add(v)
     await db.flush()
     vid = v.id

@@ -1,16 +1,57 @@
-# Production-style overrides:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --scale worker=4
-# Scale workers with CPU: each worker renders scenes in parallel. For several machines put MEDIA_DIR on a shared filesystem (e.g. AWS EFS / NFS)
-# mounted at the same path on every API and worker host, use a managed Postgres + Redis, and run the API behind a load balancer using /ready.
+# Production (needs Docker Compose 2.24+). Set DOMAIN and POSTGRES_PASSWORD in .env, then:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+x-prod-env: &prod-env
+  COOKIE_SECURE: "true"
+  COOKIE_DOMAIN: ".${DOMAIN:?set DOMAIN in .env}"
+  WEB_URL: "https://${DOMAIN}"
+  API_URL: "https://api.${DOMAIN}"
+  PUBLIC_BASE_URL: "https://api.${DOMAIN}"
+  ALLOW_INSECURE_DEV: "false"
+  DEV_AUTO_VERIFY: "false"
+  AUTO_CREATE_TABLES: "false"
+  DATABASE_URL: "postgresql+asyncpg://cf:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/cf"
+
 services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment: { DOMAIN: "${DOMAIN}" }
+    ports: ["80:80", "443:443"]
+    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data", "caddy_config:/config"]
+    depends_on: [web, api]
+  migrate:
+    build: { context: ., dockerfile: api/Dockerfile }
+    command: alembic upgrade head
+    env_file: .env
+    environment: *prod-env
+    depends_on:
+      db:
+        condition: service_healthy
   api:
     restart: unless-stopped
-    environment: { COOKIE_SECURE: "true", ALLOW_INSECURE_DEV: "false", AUTO_CREATE_TABLES: "false" }
-    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"], interval: 15s, timeout: 5s, retries: 5 }
+    ports: !reset []
+    environment:
+      <<: *prod-env
+      FORWARDED_ALLOW_IPS: "*"      # only Caddy can reach the API, so trust its client-address header
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
   worker:
     restart: unless-stopped
-    environment: { COOKIE_SECURE: "true", ALLOW_INSECURE_DEV: "false", AUTO_CREATE_TABLES: "false" }
+    environment: *prod-env
     deploy: { replicas: 2 }
+  web:
+    restart: unless-stopped
+    ports: !reset []
+    build: { context: web, args: { NEXT_PUBLIC_API_URL: "https://api.${DOMAIN}" } }
   db:
     restart: unless-stopped
+    ports: !reset []                # never expose the database to the internet
+    environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
   redis:
     restart: unless-stopped
+    ports: !reset []
+
+volumes:
+  caddy_data:
+  caddy_config:

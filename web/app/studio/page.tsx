@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { API, api, put, signOut } from "../api";
 import VideoStep from "./VideoStep";
+import ChannelPicker from "../ChannelPicker";
 import PublishStep from "./PublishStep";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -70,6 +71,7 @@ export default function Studio() {
       {step === 0 && !busy && (
         <section className="card">
           <h2>Your channel</h2>
+          {hasYT && <ChannelPicker onChange={() => { setScript(null); setTopicId(""); refresh(); }} />}
           {(!hasYT || !hasIG) && <><p className="hint">Connect your channel so we can learn your style and audience. We only read data. Nothing is posted without your approval.</p>
             <div className="stack">{!hasYT && <a className="btn primary" href={`${API}/auth/google/start`}>▶ Connect YouTube</a>}{!hasIG && <a className="btn" href={`${API}/auth/instagram/start`}>◎ Connect Instagram</a>}</div></>}
           {(hasYT || hasIG) && !channel && <div className="stack" style={{ marginTop: 12 }}><p className="hint">We'll read your recent posts (free, takes about a minute).</p>

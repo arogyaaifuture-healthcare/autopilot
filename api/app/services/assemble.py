@@ -6,7 +6,7 @@ from typing import Awaitable, Callable
 from . import pure_media as pm
 from . import video as V
 
-MOTIONS = ('in', 'pan', 'out')
+MOTIONS = ('in', 'pan', 'out', 'left', 'up')
 GAP = 0.35        # silence after each scene
 TAIL = 0.8        # extra hold on the last scene
 
@@ -65,12 +65,13 @@ async def assemble(work: Path, lang: str, scenes: list[dict], fmt: str, resoluti
         ass = work / f"s{i:03d}.ass"
         cine = style == "cinematic"
         ass.write_text(pm.ass_document(events, w, h, pm.font_for(lang), title=title if (cine and i == 0) else None,
-                                       outro="Like  •  Subscribe" if (cine and i == n - 1) else None, dur=dur), encoding="utf-8")
+                                       outro="Like  •  Subscribe" if (cine and i == n - 1) else None, dur=dur, animate=cine,
+                                       section=scene.get("section") if (cine and i and scene.get("section") != scenes[i - 1].get("section")) else None), encoding="utf-8")
         out = work / f"p{i:03d}.mp4"
         path, attr, kind, source = _norm(clip)
         async with sr:
             await V.render_scene(out, audio, dur, w, h, ass, path if kind == "video" else None, fonts_dir,
-                                 still=path if kind == "image" else None, motion=MOTIONS[i % 3], style=style,
+                                 still=path if kind == "image" else None, motion=MOTIONS[i % len(MOTIONS)], style=style,
                                  fade_in=0.0 if (i == 0 or not cine) else 0.18, fade_out=(0.7 if i == n - 1 else 0.18) if cine else 0.0)
         async with lock:
             results[i] = {"part": out, "dur": dur, "events": events}

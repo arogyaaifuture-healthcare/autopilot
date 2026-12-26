@@ -35,3 +35,15 @@ def test_metrics_ignore_brand_new_in_ranking():
 
 def test_clean_strips_control_chars_and_caps():
     assert p.clean("a\x00b\nc" + "x" * 500, 10) == "a b cxxxxx"
+
+
+def test_content_choice_and_quality_scores():
+    from app.services import pure_quality as Q, pure_schedule as S
+    base = {"days": [0], "config": {"content": "both", "minutes": 8, "targets": ["youtube", "instagram"]}}
+    cfg = S.validate_plan(base)["config"]
+    assert [(p["format"], p["minutes"]) for p in S.pieces(cfg)] == [("landscape", 8), ("portrait", 1)]
+    assert S.pieces(S.validate_plan({"days": [0], "config": {"content": "shorts", "minutes": 8}})["config"])[0]["minutes"] == 3
+    good, bad = "Why do you lose 80% of viewers before 30 seconds?", "Hey guys welcome to the channel"
+    assert Q.rank_hooks([bad, good], "en")[0]["text"] == good
+    assert Q.rank_hooks([bad, good], "hi")[0]["text"] == bad          # English heuristics never reorder other languages
+    assert Q.title_score("7 edits that doubled watch time") > Q.title_score("The most AMAZING INCREDIBLE INSANE editing secret you will ever see in your life")
