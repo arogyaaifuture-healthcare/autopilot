@@ -11,8 +11,13 @@ x-prod-env: &prod-env
   AUTO_CREATE_TABLES: "false"
   DATABASE_URL: "postgresql+asyncpg://cf:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/cf"
 
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }     # logs must not fill the disk
+
 services:
   caddy:
+    logging: *logging
     image: caddy:2
     restart: unless-stopped
     environment: { DOMAIN: "${DOMAIN}" }
@@ -28,6 +33,7 @@ services:
       db:
         condition: service_healthy
   api:
+    logging: *logging
     restart: unless-stopped
     ports: !reset []
     environment:
@@ -37,18 +43,22 @@ services:
       migrate:
         condition: service_completed_successfully
   worker:
+    logging: *logging
     restart: unless-stopped
     environment: *prod-env
     deploy: { replicas: 2 }
   web:
+    logging: *logging
     restart: unless-stopped
     ports: !reset []
-    build: { context: web, args: { NEXT_PUBLIC_API_URL: "https://api.${DOMAIN}" } }
+    build: { context: web, args: { NEXT_PUBLIC_API_URL: "https://api.${DOMAIN}", NEXT_PUBLIC_APP_NAME: "${APP_NAME:-CreatorFlow}" } }
   db:
+    logging: *logging
     restart: unless-stopped
     ports: !reset []                # never expose the database to the internet
     environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
   redis:
+    logging: *logging
     restart: unless-stopped
     ports: !reset []
 

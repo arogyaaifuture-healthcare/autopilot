@@ -38,8 +38,8 @@ async def produce_video(db, job) -> dict:
     if not script or script.user_id != job.user_id or script.status != "approved":
         raise ValueError("The script must be approved before making a video.")
     provider = p.get("voice_provider", "elevenlabs")
-    voice_id = p.get("voice_id") or (settings.sarvam_speaker if provider == "sarvam" else settings.eleven_default_voice_id)
-    if not voice_id:
+    voice_id = p.get("voice_id") or {"sarvam": settings.sarvam_speaker, "google": ""}.get(provider, settings.eleven_default_voice_id)
+    if not voice_id and provider != "google":      # Google picks a voice for the language
         raise ValueError("Choose a voice first.")
     jid, uid, lang = job.id, job.user_id, script.language
     rel = f"{uid}/{jid}"

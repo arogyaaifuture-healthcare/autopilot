@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { API, api, signOut } from "../api";
+import { APP_NAME } from "../brand";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Me = { email: string | null; email_verified: boolean; connected: { id: string; provider: string; name: string }[] };
@@ -36,7 +37,7 @@ export default function Settings() {
       {msg && <div className="err" role="status">{msg}</div>}
 
       {mergeToken && <section className="card" style={{ borderColor: "var(--accent2)" }}><h2>Merge accounts?</h2>
-        <p className="hint">The account you just connected already exists in CreatorFlow as a separate account (for example you signed up with Instagram earlier). Merging moves its videos, scripts, credits and connections into this account, then removes the duplicate.</p>
+        <p className="hint">The account you just connected already exists in {APP_NAME} as a separate account (for example you signed up with Instagram earlier). Merging moves its videos, scripts, credits and connections into this account, then removes the duplicate.</p>
         <div className="row"><button className="btn mini" style={{ width: "auto" }} onClick={() => { setMergeToken(null); window.history.replaceState({}, "", "/settings"); }}>Not now</button>
           <button className="btn primary mini" style={{ width: "auto" }} onClick={() => run(async () => { await api("/auth/merge", { token: mergeToken }); setMergeToken(null); window.history.replaceState({}, "", "/settings"); }, "Accounts merged.")}>Yes, merge them</button></div></section>}
 
@@ -49,7 +50,7 @@ export default function Settings() {
       </section>
 
       <section className="card"><h2>Connected accounts</h2>
-        <p className="hint">One CreatorFlow account can connect your YouTube and Instagram even if they use different email addresses.</p>
+        <p className="hint">One {APP_NAME} account can connect your YouTube and Instagram even if they use different email addresses.</p>
         {me.connected.map((c) => (
           <div className="line" key={c.id}><div><b>{NAME[c.provider]}</b><small>{c.name || "Connected"}</small></div>
             <button className="btn mini" style={{ width: "auto" }} onClick={() => run(() => api(`/auth/disconnect/${c.provider}?account_id=${c.id}`, {}), "Disconnected.")}>Disconnect</button></div>))}
@@ -61,7 +62,7 @@ export default function Settings() {
 
       <section className="card"><h2>Your own API keys (optional)</h2>
         <p className="hint">Bring your own key and that step costs you 0 credits: you pay the provider directly. Keys are stored encrypted.</p>
-        {keys.map((k) => <div className="line" key={k.provider}><div><b>{k.label}</b><small>{k.connected ? `Connected ${k.masked}` : "Using CreatorFlow's"}</small></div>
+        {keys.map((k) => <div className="line" key={k.provider}><div><b>{k.label}</b><small>{k.connected ? `Connected ${k.masked}` : `Using ${APP_NAME}'s`}</small></div>
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
             {k.connected ? <button className="btn mini" style={{ width: "auto" }} onClick={() => run(() => fetch(`${API}/account/keys/${k.provider}`, { method: "DELETE", credentials: "include" }), "Key removed.")}>Remove</button>
               : <><input style={{ width: 150, padding: 8 }} placeholder="Paste key" type="password" value={draft[k.provider] ?? ""} onChange={(e) => setDraft({ ...draft, [k.provider]: e.target.value })} />

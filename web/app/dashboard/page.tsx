@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, signOut } from "../api";
 import BuyCredits from "./BuyCredits";
+import { APP_NAME } from "../brand";
 
 type Item = { step: string; provider: string; paid: boolean; credits: number; note: string; verified: boolean };
 type Plan = { total_credits: number; items: Item[]; disclaimer: string };
@@ -25,7 +26,7 @@ export default function Dashboard() {
   if (!me) return <p className="sub">Loading…</p>;
   return (
     <div className="dash">
-      <div className="row"><div className="brand"><span className="logo" />CreatorFlow</div>
+      <div className="row"><div className="brand"><span className="logo" />{APP_NAME}</div>
         <a className="btn primary mini" href="/studio">Open Studio →</a>
         <div className="credit">Hi {me.name || me.email || "creator"} · <b>{me.credits}</b> credits <button className="btn mini" style={{ width: "auto", marginLeft: 8 }} onClick={signOut}>Sign out</button></div></div>
       <section className="card">

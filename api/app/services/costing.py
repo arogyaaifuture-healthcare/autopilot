@@ -6,11 +6,11 @@ from ..providers import registry
 
 MUSIC_MOODS = ("off", "calm", "uplift", "dark", "library")
 STYLES = ("cinematic", "clean")
-VOICE_PROVIDER_ID = {"elevenlabs": "eleven", "sarvam": "sarvam"}
+VOICE_PROVIDER_ID = {"elevenlabs": "eleven", "sarvam": "sarvam", "google": "google_tts"}
 
 
 def video_plan(script, *, mode: str = "balanced", voice_provider: str = "auto", ai_fallback: bool = False, ai_clips: int = 0,
-               user_providers: set | None = None) -> dict:
+               user_providers: set | None = None, google_full: bool = False) -> dict:
     """Raises ValueError with a user-safe message."""
     user_providers = user_providers or set()
     if mode not in registry.MODES:
@@ -21,9 +21,14 @@ def video_plan(script, *, mode: str = "balanced", voice_provider: str = "auto", 
     n = len(scenes)
     minutes = max(1, math.ceil(script.content.get("est_total_seconds", script.minutes * 60) / 60))
     overrides = {} if voice_provider == "auto" else {"voice": VOICE_PROVIDER_ID[voice_provider]}
-    plan = registry.preview(minutes, script.language, mode, overrides, ["voice", "visuals", "music"], user_providers)
+    # the Google voice needs a key, and room in this month's allowance unless the user brought their own key
+    usable = "google_tts" in user_providers or (bool(getattr(settings, "google_tts_api_key", "")) and not google_full)
+    off = set() if usable else {"google_tts"}
+    if voice_provider == "google" and off:
+        raise ValueError("The Google voice isn't available right now. Choose another voice.")
+    plan = registry.preview(minutes, script.language, mode, overrides, ["voice", "visuals", "music"], user_providers, off)
     voice_item = next(i for i in plan["items"] if i["step"] == "voice")
-    plan["voice_provider"] = "sarvam" if voice_item["provider_id"] == "sarvam" else "elevenlabs"
+    plan["voice_provider"] = {v: k for k, v in VOICE_PROVIDER_ID.items()}[voice_item["provider_id"]]
 
     ai_clips = max(0, min(int(ai_clips or 0), n, 40))
     img_avail = bool(settings.openai_api_key) or "openai" in user_providers
@@ -44,6 +49,12 @@ def video_plan(script, *, mode: str = "balanced", voice_provider: str = "auto", 
     plan["total_credits"] += worst
     plan["ai_reserved"] = worst
     return plan
+
+
+async def google_full(db, script) -> bool:
+    from . import usage          # imported here: pricing itself stays free of database code
+    chars = sum(len(sc.get("narration", "")) for sc in script.content.get("scenes", []))
+    return not await usage.has_room(db, "google_tts_chars", chars, getattr(settings, "google_tts_monthly_chars", 0))
 
 
 def actual_ai_credits(images_used: int, clips_used: int, user_providers: set | None = None) -> int:

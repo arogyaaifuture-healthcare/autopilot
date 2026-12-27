@@ -7,7 +7,7 @@ from sqlalchemy import select
 from ..models import UserKey
 from ..security import decrypt
 
-PROVIDERS = ("anthropic", "elevenlabs", "sarvam", "openai", "runway", "pexels", "pixabay")
+PROVIDERS = ("anthropic", "elevenlabs", "sarvam", "google_tts", "openai", "runway", "pexels", "pixabay")
 _cur: ContextVar[dict] = ContextVar("user_keys", default={})
 
 

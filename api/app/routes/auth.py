@@ -267,7 +267,7 @@ async def _send_verification(user: User):
         return
     token = make_purpose_token(user.id, "verify", 60 * 24 * 3, e=user.email)
     try:
-        await mailer.send(user.email, "Confirm your email for CreatorFlow",
+        await mailer.send(user.email, f"Confirm your email for {settings.app_name}",
                           f"Hi {user.name or 'there'},\n\nConfirm your email to unlock video creation:\n{settings.web_url}/verify?token={token}\n\nThis link expires in 3 days. If you didn't sign up, ignore this email.")
     except Exception:
         log.exception("could not send verification email")  # never block sign-up on email trouble
@@ -304,7 +304,7 @@ async def forgot(body: Forgot, db: AsyncSession = Depends(get_db)):
     if user:
         token = make_purpose_token(user.id, "reset", 30, h=fingerprint(user.password_hash))
         try:
-            await mailer.send(user.email, "Reset your CreatorFlow password",
+            await mailer.send(user.email, f"Reset your {settings.app_name} password",
                               f"Use this link within 30 minutes to choose a new password:\n{settings.web_url}/reset?token={token}\n\nIf you didn't ask for this, ignore this email.")
         except Exception:
             log.exception("could not send reset email")

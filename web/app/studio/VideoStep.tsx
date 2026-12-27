@@ -34,7 +34,8 @@ export default function VideoStep({ scripts, onChanged, onNext }: { scripts: Scr
     api("/studio/videos/cost", body).then(setPlan).catch((e) => { setPlan(null); setPlanErr(e.message); });
   }, [scriptId, format, resolution, provider, voiceId, mood, style, ai, clips]); // eslint-disable-line react-hooks/exhaustive-deps
   const vp = plan?.voice_provider;
-  useEffect(() => { if (vp) { setVoiceId(""); api<any[]>(`/studio/voices?provider=${vp}`).then(setVoices).catch(() => setVoices([])); } }, [vp]);
+  const vl = plan?.language;
+  useEffect(() => { if (vp) { setVoiceId(""); api<any[]>(`/studio/voices?provider=${vp}&lang=${vl}`).then(setVoices).catch(() => setVoices([])); } }, [vp, vl]);
 
   async function create() {
     setErr(null); setBusy(true); setProg(0);
@@ -61,7 +62,7 @@ export default function VideoStep({ scripts, onChanged, onNext }: { scripts: Scr
           {seg([["1080", "1080p"], ["720", "720p"]], String(resolution), (v) => setResolution(+v), "Resolution")}
           {seg([["cinematic", "🎬 Cinematic look"], ["clean", "Clean"]], style, setStyle, "Style")}
           <div className="credit">Voice</div>
-          {seg([["auto", "Auto (best value)"], ["elevenlabs", "ElevenLabs"], ["sarvam", "Sarvam"]], provider, setProvider, "Voice provider")}
+          {seg([["auto", "Auto (best value)"], ["elevenlabs", "ElevenLabs"], ["sarvam", "Sarvam"], ["google", "Google"]], provider, setProvider, "Voice provider")}
           {voices.length > 0
             ? <label>Speaker<select value={voiceId} onChange={(e) => setVoiceId(e.target.value)}><option value="">Default</option>{voices.map((v) => <option key={v.id} value={v.id}>{v.name}{v.labels?.accent ? ` · ${v.labels.accent}` : ""}</option>)}</select></label>
             : <label>Voice ID<input value={voiceId} onChange={(e) => setVoiceId(e.target.value)} placeholder="Leave empty for the server default" /></label>}

@@ -23,7 +23,7 @@ def test_free_mode_still_labels_paid_steps_honestly():
 
 def test_all_ten_languages_now_have_a_voice():
     for lang in ("en", "hi", "bn", "pa", "ta", "te", "mr", "gu", "kn", "ml"):
-        assert r.preview(5, lang, "balanced", steps=["voice"])["items"][0]["provider_id"] in ("sarvam", "eleven")
+        assert r.preview(5, lang, "balanced", steps=["voice"])["items"][0]["provider_id"] in ("sarvam", "eleven", "google_tts")
 
 
 def test_unsupported_language_has_clear_error():

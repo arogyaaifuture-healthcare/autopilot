@@ -180,18 +180,18 @@ async def approve_script(sid: str, user: User = Depends(rate_limit), db: AsyncSe
 
 # ---------------- Phase 3: voice, video ----------------
 @router.get("/voices")
-async def voices(provider: str = "elevenlabs", user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
-    if provider not in ("elevenlabs", "sarvam"):
+async def voices(provider: str = "elevenlabs", lang: str = "hi", user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
+    if provider not in ("elevenlabs", "sarvam", "google"):
         raise HTTPException(400, "Unknown provider")
     keys.use(await keys.load(db, user.id))      # list the user's own ElevenLabs voices when they brought their own key
-    return await tts.list_voices(provider)
+    return await tts.list_voices(provider, lang)
 
 
 class VideoIn(BaseModel):
     script_id: str
     format: str = "landscape"        # landscape (16:9) | portrait (9:16 Shorts/Reels)
     resolution: int = 1080           # 720 | 1080
-    voice_provider: str = "auto"     # auto | elevenlabs | sarvam
+    voice_provider: str = "auto"     # auto | elevenlabs | sarvam | google
     voice_id: str = Field(default="", max_length=64)
     music_mood: str = "off"          # off | calm | uplift | dark | library
     style: str = "cinematic"         # cinematic | clean
@@ -212,7 +212,8 @@ async def _video_plan(body: VideoIn, user: User, db: AsyncSession):
         raise HTTPException(409, "Approve the script first")
     try:
         plan = costing.video_plan(s, mode=body.mode, voice_provider=body.voice_provider, ai_fallback=body.ai_fallback,
-                                  ai_clips=body.ai_clips, user_providers=await keys.providers_for(db, user.id))
+                                  ai_clips=body.ai_clips, user_providers=await keys.providers_for(db, user.id),
+                                  google_full=await costing.google_full(db, s))
     except ValueError as e:
         raise HTTPException(400, str(e))
     return s, plan

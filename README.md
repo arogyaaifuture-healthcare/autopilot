@@ -64,6 +64,8 @@ docker compose up -d --build
 | `ANTHROPIC_API_KEY` (+`LLM_MODEL`) | Topics, scripts, SEO, email replies | Anthropic console |
 | `ELEVENLABS_API_KEY`, `ELEVEN_DEFAULT_VOICE_ID` | ElevenLabs voice (use `eleven_v3` for Bengali/Punjabi) | ElevenLabs |
 | `SARVAM_API_KEY` | Sarvam voice (all 10 languages, cheaper) | Sarvam AI |
+| `GOOGLE_TTS_API_KEY` | Google Cloud voice (all 10 languages, monthly free allowance) | Google Cloud |
+| `PAYPAL_CLIENT_ID/SECRET/WEBHOOK_ID` | Payments from outside India | PayPal |
 | `PEXELS_API_KEY`, `PIXABAY_API_KEY` | Free stock video and photos | Pexels, Pixabay |
 | `OPENAI_API_KEY` | AI images (fallback, thumbnails) | OpenAI |
 | `RUNWAY_API_KEY` | AI video clips | Runway |
@@ -76,7 +78,7 @@ Every user can also bring their own keys (Account > Your own API keys): those st
 - **Login:** YouTube, Instagram or email. **Different emails are fine:** an Instagram and a YouTube with different email addresses both connect to ONE CreatorFlow account (see below).
 - **Analysis:** YouTube (videos, performance, audience age/gender/country) and Instagram (posts, engagement). **Trends:** YouTube's own trending charts for your audience's region and category. (Google Trends has no stable public API.)
 - **Approval steps:** you approve the topic, length (up to 30 min), language and script. **10 languages:** English, Hindi, Bengali, Punjabi, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam.
-- **Video:** voice (ElevenLabs or Sarvam), captions in the right script, cinematic grade, title and outro cards, whoosh effects at section changes, generated music (calm/uplift/dark, no licensing issues) or your licensed tracks, 16:9 and 9:16, 720p/1080p, preview, MP4 + SRT download.
+- **Video:** voice (ElevenLabs, Sarvam or Google), captions in the right script, cinematic grade, title and outro cards, whoosh effects at section changes, generated music (calm/uplift/dark, no licensing issues) or your licensed tracks, 16:9 and 9:16, 720p/1080p, preview, MP4 + SRT download.
 - **Footage fallback:** Pexels video > Pixabay video > AI video clip (Runway, optional) > Pexels photo > Pixabay photo (both slow-zoom) > AI image (optional) > generated background. Paid steps are opt-in, capped, and unused credits are refunded.
 - **Packaging:** 5 title options, description with auto chapters + credits + AI disclosure, tags, thumbnail hooks (using your channel's best titles and the trend signals), three thumbnails (+1 optional AI background).
 - **Publish:** YouTube (resumable upload, scheduling, AI-disclosure flag) and Instagram Reels. Manual publishing always needs an explicit confirmation.

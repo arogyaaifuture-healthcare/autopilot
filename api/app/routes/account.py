@@ -10,7 +10,7 @@ from ..security import decrypt, encrypt
 from ..services.keys import PROVIDERS
 
 router = APIRouter(prefix="/account", tags=["account"])
-LABEL = {"anthropic": "Claude (script writing)", "elevenlabs": "ElevenLabs (voice)", "sarvam": "Sarvam (voice)", "openai": "OpenAI (AI images)",
+LABEL = {"anthropic": "Claude (script writing)", "elevenlabs": "ElevenLabs (voice)", "sarvam": "Sarvam (voice)", "google_tts": "Google Cloud (voice)", "openai": "OpenAI (AI images)",
          "runway": "Runway (AI video clips)", "pexels": "Pexels (stock footage)", "pixabay": "Pixabay (stock footage)"}
 
 

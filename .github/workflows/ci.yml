@@ -37,3 +37,30 @@ jobs:
         with:
           node-version: 20
       - run: cd web && npm install --no-audit --no-fund && npm run build
+  stack:
+    # builds the production images and boots the whole stack, HTTPS included (Caddy's local certificate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: settings
+        run: |
+          python3 tools/make_env.py
+          printf '\nDOMAIN=localhost\nPOSTGRES_PASSWORD=ciOnlyPassword123\n' >> .env
+      - name: start
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+      - name: smoke test
+        run: |
+          for i in $(seq 1 60); do
+            curl -ksf --resolve api.localhost:443:127.0.0.1 https://api.localhost/health && curl -ksf -o /dev/null https://localhost/ && break
+            sleep 5
+          done
+          curl -ksf --resolve api.localhost:443:127.0.0.1 https://api.localhost/health
+          curl -ksf -o /dev/null https://localhost/
+          curl -ksf -o /dev/null https://localhost/privacy
+          sleep 20
+          test "$(docker compose -f docker-compose.yml -f docker-compose.prod.yml ps --status running -q worker | wc -l)" = 2
+      - name: backup works
+        run: BACKUP_DIR="$RUNNER_TEMP/backups" BACKUP_MEDIA=1 ./deploy/backup.sh
+      - name: logs
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --tail=80

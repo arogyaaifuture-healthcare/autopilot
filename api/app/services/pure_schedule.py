@@ -111,7 +111,7 @@ def validate_plan(p: dict) -> dict:
     if mood not in ("off", "calm", "uplift", "dark", "library") or style not in ("cinematic", "clean"):
         raise ValueError("Unknown music or style option")
     vp = c.get("voice_provider", "auto")
-    if vp not in ("auto", "elevenlabs", "sarvam"):
+    if vp not in ("auto", "elevenlabs", "sarvam", "google"):
         raise ValueError("Unknown voice provider")
     strategy = c.get("topic_strategy", "top_score")
     if strategy not in ("top_score", "newest"):

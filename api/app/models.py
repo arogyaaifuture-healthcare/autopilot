@@ -25,6 +25,14 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class Usage(Base):
+    """Monthly totals for shared provider allowances (e.g. free voice characters)."""
+    __tablename__ = "usage_counters"
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    amount: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
 class OAuthAccount(Base):
     __tablename__ = "oauth_accounts"
     # one Google login can own several YouTube channels (brand accounts), so the channel is part of the identity

@@ -27,7 +27,7 @@ def _preview(b: PreviewIn):
     if b.mode not in registry.MODES:
         raise HTTPException(400, "Mode must be free, balanced or best")
     try:
-        return registry.preview(b.minutes, b.language, b.mode, b.overrides)
+        return registry.preview(b.minutes, b.language, b.mode, b.overrides, off=set() if settings.google_tts_api_key else {"google_tts"})
     except ValueError as e:
         raise HTTPException(400, str(e))
 
