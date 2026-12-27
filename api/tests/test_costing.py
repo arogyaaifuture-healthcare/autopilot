@@ -3,6 +3,7 @@ import types
 from types import SimpleNamespace as NS
 
 # costing reads settings; stand in for app.config so this runs without pydantic-settings installed
+_saved = sys.modules.get("app.config")
 cfg = types.ModuleType("app.config")
 cfg.settings = NS(openai_api_key="k", runway_api_key="k", ai_image_credits=2, ai_clip_credits=10, ai_clip_seconds=5)
 sys.modules["app.config"] = cfg
@@ -10,6 +11,13 @@ sys.modules["app.config"] = cfg
 import pytest  # noqa: E402
 
 from app.services import costing  # noqa: E402
+
+# put the real modules back so later (database-backed) tests are not handed this stub
+sys.modules.pop("app.services.costing", None)
+if _saved is None:
+    sys.modules.pop("app.config", None)
+else:
+    sys.modules["app.config"] = _saved
 
 
 def script(n=10, minutes=5, lang="hi"):

@@ -8,7 +8,7 @@ from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import credits
@@ -18,7 +18,7 @@ from ..deps import ip_rate_limit
 from ..models import OAuthAccount, User
 from ..security import (encrypt, decrypt, fingerprint, hash_password, make_purpose_token, make_token, new_state,
                         read_purpose_token, read_token, verify_password)
-from ..services import mailer
+from ..services import channels, mailer, youtube
 from ..deps import current_user
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -56,10 +56,10 @@ class Login(BaseModel):
 @router.post("/register", dependencies=[Depends(ip_rate_limit)])
 async def register(body: Register, db: AsyncSession = Depends(get_db)):
     try:
-        email = validate_email(body.email, check_deliverability=False).normalized
+        email = validate_email(body.email, check_deliverability=False).normalized.lower()
     except EmailNotValidError:
         raise HTTPException(400, "Enter a valid email address")
-    if await db.scalar(select(User).where(User.email == email)):
+    if await db.scalar(select(User).where(func.lower(User.email) == email)):
         raise HTTPException(409, "An account with this email already exists. Try signing in.")
     user = await _new_user(db, email, body.name, hash_password(body.password), verified=settings.dev_auto_verify)
     await db.commit()
@@ -69,7 +69,7 @@ async def register(body: Register, db: AsyncSession = Depends(get_db)):
 
 @router.post("/login", dependencies=[Depends(ip_rate_limit)])
 async def login(body: Login, db: AsyncSession = Depends(get_db)):
-    user = await db.scalar(select(User).where(User.email == body.email.strip().lower()))
+    user = await db.scalar(select(User).where(func.lower(User.email) == body.email.strip().lower()))
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(401, "Email or password is incorrect")  # same message for both cases, no account probing
     return _set_session(JSONResponse({"ok": True}), user.id)
@@ -107,30 +107,43 @@ class LinkConflict(Exception):
         self.code, self.other_user_id = code, other_user_id
 
 
-async def _upsert_oauth(db, provider, puid, name, access, refresh, scopes, expires_in, email=None, link_user_id=None, same_account_only=False) -> User:
-    acct = await db.scalar(select(OAuthAccount).where(OAuthAccount.provider == provider, OAuthAccount.provider_user_id == puid))
+async def _upsert_oauth(db, provider, puid, name, access, refresh, scopes, expires_in, email=None, link_user_id=None, same_account_only=False, channel_id="", channel_title="") -> User:
+    rows = (await db.scalars(select(OAuthAccount).where(OAuthAccount.provider == provider, OAuthAccount.provider_user_id == puid))).all()
+    known = rows[0] if rows else None      # this identity is already linked (maybe with another of its channels)
+    acct = next((r for r in rows if r.channel_id == channel_id), None) or next((r for r in rows if not r.channel_id), None)
+    if not channel_id and known:
+        acct = next((r for r in rows if r.selected), known)
     if link_user_id:    # the visitor is signed in: this connect is meant for THEIR account, whatever email the other platform uses
-        mine = await db.scalar(select(OAuthAccount).where(OAuthAccount.user_id == link_user_id, OAuthAccount.provider == provider))
-        if acct and acct.user_id != link_user_id:
-            raise LinkConflict("already_linked", acct.user_id)       # this Instagram/Google identity belongs to a different CreatorFlow account
-        if mine and not acct:
-            raise LinkConflict("different_account")                  # they already connected another one: disconnect it first, no silent replace
-        if same_account_only and not acct:
-            raise LinkConflict("different_account")                  # upload permission must be granted by the account already connected
-    if acct:
-        user = await db.get(User, acct.user_id)
+        if known and known.user_id != link_user_id:
+            raise LinkConflict("already_linked", known.user_id)       # this Instagram/Google identity belongs to a different CreatorFlow account
+        if provider == "instagram" and not known and await db.scalar(
+                select(OAuthAccount.id).where(OAuthAccount.user_id == link_user_id, OAuthAccount.provider == provider)):
+            raise LinkConflict("different_account")                  # one Instagram per account: no silent replace
+        if same_account_only and not known:
+            raise LinkConflict("different_account")                  # upload permission must be granted by a connected Google account
+    if provider == "google" and not channel_id and any(r.channel_id for r in rows):
+        raise LinkConflict("channel_unreadable")    # we can't tell which channel these tokens are for: don't overwrite any
+    if known:
+        user = await db.get(User, known.user_id)
     else:
         user = await db.get(User, link_user_id) if link_user_id else None  # "Connect YouTube" while signed in
         if not user and email:
-            user = await db.scalar(select(User).where(User.email == email))
+            user = await db.scalar(select(User).where(func.lower(User.email) == email))
             if user and not user.email_verified:
                 user.password_hash = None  # someone may have pre-registered this email: their password must not survive
-        if user and email and user.email == email:
+        if user and email and (user.email or "").lower() == email:
             user.email_verified = True  # Google proved ownership
         if not user:
             user = await _new_user(db, email, name, verified=True)  # platform-authenticated identity
+    if not acct:
         acct = OAuthAccount(user_id=user.id, provider=provider, provider_user_id=puid)
         db.add(acct)
+    if channel_id:
+        acct.channel_id, acct.channel_title = channel_id, channel_title[:200]
+    if provider == "google":      # the channel just connected becomes the one Studio works on
+        for other in await channels.google_accounts(db, user.id):
+            other.selected = False
+        acct.selected = True
     acct.display_name = name
     acct.access_token_enc = encrypt(access)
     if refresh:  # Google only returns this on first consent: never overwrite with empty
@@ -148,7 +161,7 @@ async def google_start():
     state = new_state()
     q = urlencode({"client_id": settings.google_client_id, "redirect_uri": f"{settings.api_url}/auth/google/callback",
                    "response_type": "code", "scope": GOOGLE_SCOPES, "access_type": "offline",
-                   "include_granted_scopes": "true", "prompt": "consent", "state": state})
+                   "include_granted_scopes": "true", "prompt": "consent select_account", "state": state})
     return _state_redirect(f"https://accounts.google.com/o/oauth2/v2/auth?{q}", state)
 
 
@@ -171,15 +184,19 @@ async def google_callback(request: Request, code: str = "", state: str = "", err
                             headers={"Authorization": f"Bearer {tok['access_token']}"})).json()
     if "sub" not in info:
         return _fail("youtube_failed")
+    channel_id, channel_title = await youtube.my_channel(tok["access_token"])   # the channel picked on Google's screen
     email = info.get("email").lower() if info.get("email_verified") and info.get("email") else None
     me_id = read_token(request.cookies.get("session", ""))
     try:
         user = await _upsert_oauth(db, "google", info["sub"], info.get("name", ""), tok["access_token"], tok.get("refresh_token", ""),
-                                   tok.get("scope", ""), tok.get("expires_in"), email, me_id, same_account_only=request.cookies.get("oauth_next") == "studio")
+                                   tok.get("scope", ""), tok.get("expires_in"), email, me_id, same_account_only=request.cookies.get("oauth_next") == "studio",
+                                   channel_id=channel_id, channel_title=channel_title)
     except LinkConflict as c:
         await db.rollback()
         if c.code == "already_linked":
             return _merge_redirect(me_id, c.other_user_id, "google")
+        if c.code == "channel_unreadable":
+            return _fail("youtube_failed", bool(me_id))
         return _fail("youtube_other_account", True)
     await db.commit()
     resp = _set_session(RedirectResponse(f"{settings.web_url}/{'studio' if request.cookies.get('oauth_next') == 'studio' else 'dashboard'}"), user.id)
@@ -250,7 +267,7 @@ async def _send_verification(user: User):
         return
     token = make_purpose_token(user.id, "verify", 60 * 24 * 3, e=user.email)
     try:
-        await mailer.send(user.email, "Confirm your email for CreatorFlow",
+        await mailer.send(user.email, f"Confirm your email for {settings.app_name}",
                           f"Hi {user.name or 'there'},\n\nConfirm your email to unlock video creation:\n{settings.web_url}/verify?token={token}\n\nThis link expires in 3 days. If you didn't sign up, ignore this email.")
     except Exception:
         log.exception("could not send verification email")  # never block sign-up on email trouble
@@ -283,11 +300,11 @@ class Forgot(BaseModel):
 
 @router.post("/forgot", dependencies=[Depends(ip_rate_limit)])
 async def forgot(body: Forgot, db: AsyncSession = Depends(get_db)):
-    user = await db.scalar(select(User).where(User.email == body.email.strip().lower()))
+    user = await db.scalar(select(User).where(func.lower(User.email) == body.email.strip().lower()))
     if user:
         token = make_purpose_token(user.id, "reset", 30, h=fingerprint(user.password_hash))
         try:
-            await mailer.send(user.email, "Reset your CreatorFlow password",
+            await mailer.send(user.email, f"Reset your {settings.app_name} password",
                               f"Use this link within 30 minutes to choose a new password:\n{settings.web_url}/reset?token={token}\n\nIf you didn't ask for this, ignore this email.")
         except Exception:
             log.exception("could not send reset email")
@@ -312,15 +329,19 @@ async def reset(body: Reset, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/disconnect/{provider}")
-async def disconnect(provider: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def disconnect(provider: str, account_id: str | None = None, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     accts = (await db.scalars(select(OAuthAccount).where(OAuthAccount.user_id == user.id))).all()
-    target = next((a for a in accts if a.provider == provider), None)
-    if not target:
+    targets = [a for a in accts if a.provider == provider and (account_id is None or a.id == account_id)]
+    if not targets:
         raise HTTPException(404, "Not connected")
-    if not user.password_hash and len(accts) == 1:
+    if not user.password_hash and len(targets) == len(accts):
         raise HTTPException(400, "This is your only way to sign in. Set a password first (use Forgot password), then disconnect.")
-    await _revoke(target)
-    await db.delete(target)
+    gone = {t.id for t in targets}
+    for t in targets:
+        # revoking ends the whole Google grant, so only do it when no other channel of that login stays connected
+        if not any(a.provider_user_id == t.provider_user_id and a.id not in gone for a in accts):
+            await _revoke(t)
+        await db.delete(t)
     await db.commit()
     return {"ok": True}
 
@@ -398,10 +419,10 @@ async def _merge(db, keep: User, gone: User) -> dict:
     # connections: the signed-in account keeps its own YouTube/Instagram; the other's are moved only where this account has none of that kind
     have = {x.provider for x in (await db.scalars(select(OAuthAccount).where(OAuthAccount.user_id == keep.id))).all()}
     for x in (await db.scalars(select(OAuthAccount).where(OAuthAccount.user_id == gone.id))).all():
-        if x.provider in have:
+        if x.provider == "instagram" and x.provider in have:
             await db.delete(x)
         else:
-            x.user_id = keep.id
+            x.user_id, x.selected = keep.id, x.selected and "google" not in have
     for model in (LedgerEntry, Topic, Script, Video, Job, AutopilotPlan, AutopilotRun, EmailAutomation, EmailLog):
         await db.execute(update(model).where(model.user_id == gone.id).values(user_id=keep.id))
     # one-per-user tables: keep the signed-in account's own rows when both have one
@@ -411,10 +432,9 @@ async def _merge(db, keep: User, gone: User) -> dict:
             await db.delete(k)
         else:
             k.user_id = keep.id
-    if not await db.get(ChannelProfile, keep.id):
-        await db.execute(update(ChannelProfile).where(ChannelProfile.user_id == gone.id).values(user_id=keep.id))
-    else:
-        await db.execute(delete(ChannelProfile).where(ChannelProfile.user_id == gone.id))
+    analysed = set((await db.scalars(select(ChannelProfile.channel_id).where(ChannelProfile.user_id == keep.id))).all())
+    await db.execute(delete(ChannelProfile).where(ChannelProfile.user_id == gone.id, ChannelProfile.channel_id.in_(analysed)))
+    await db.execute(update(ChannelProfile).where(ChannelProfile.user_id == gone.id).values(user_id=keep.id))
     if not keep.email and gone.email:
         keep.email, keep.email_verified = gone.email, gone.email_verified
     await db.flush()
@@ -432,10 +452,10 @@ async def add_email(body: AddEmail, user: User = Depends(current_user), db: Asyn
     if user.email:
         raise HTTPException(409, "This account already has an email")
     try:
-        email = validate_email(body.email, check_deliverability=False).normalized
+        email = validate_email(body.email, check_deliverability=False).normalized.lower()
     except EmailNotValidError:
         raise HTTPException(400, "Enter a valid email address")
-    if await db.scalar(select(User).where(User.email == email)):
+    if await db.scalar(select(User).where(func.lower(User.email) == email)):
         raise HTTPException(409, "That email belongs to another CreatorFlow account. Connect the matching platform to merge them, or use a different email.")
     user.email, user.email_verified = email, False
     await db.commit()

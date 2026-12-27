@@ -54,7 +54,7 @@ def _setup_logging():
 
 
 _setup_logging()
-app = FastAPI(title="CreatorFlow API", lifespan=lifespan)
+app = FastAPI(title=f"{settings.app_name} API", lifespan=lifespan)
 
 
 @app.middleware("http")

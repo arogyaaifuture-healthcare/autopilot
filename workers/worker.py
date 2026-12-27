@@ -15,7 +15,7 @@ from app.models import Job  # noqa: E402
 from app.services import keys  # noqa: E402
 from app.services.llm import LLMError  # noqa: E402
 from app.services.tts import TTSError  # noqa: E402
-from app.services import autopilot, email_assistant  # noqa: E402
+from app.services import autopilot, channels, email_assistant  # noqa: E402
 from app.services.pipeline import HANDLERS  # noqa: E402
 
 HANDLERS["autopilot_run"] = autopilot.run_autopilot
@@ -28,6 +28,7 @@ async def handle(job: Job, db) -> dict:
     if not handler:
         raise ValueError(f"Unknown job type: {job.kind}")
     keys.use(await keys.load(db, job.user_id))   # the user's own provider keys, if any, for this job
+    channels.use((job.payload or {}).get("channel_id"))
     return await handler(db, job)
 
 
@@ -43,10 +44,12 @@ async def claim(db):
 async def reap(db):
     """Fail + refund jobs stuck in 'running' (worker crashed mid-job). Idempotent, safe with many workers."""
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=20)
-    for j in (await db.scalars(select(Job).where(Job.status == "running", Job.updated_at < cutoff))).all():
+    for j in (await db.scalars(select(Job).where(Job.status == "running", Job.updated_at < cutoff).with_for_update(skip_locked=True))).all():
         j.status, j.error = "failed", "This took too long and was stopped. Your credits were refunded."
         if j.credits_reserved:
             await credits.apply(db, j.user_id, j.credits_reserved, "job_refund", f"refund:{j.id}", j.id)
+        if j.kind == "autopilot_run":
+            await autopilot.abandon(db, (j.payload or {}).get("run_id"), "The server stopped during this run. The unfinished step was refunded.")
     await db.commit()
 
 
@@ -87,6 +90,8 @@ async def main():
                 job = await db.get(Job, jid)
                 job.status = "failed"
                 job.error = str(e)[:300] if safe else "Something went wrong on our side. Your credits were refunded."
+                if job.kind == "autopilot_run":   # steps are charged inside the run, so the run does its own refund
+                    await autopilot.abandon(db, (job.payload or {}).get("run_id"), "Something went wrong on our side.")
                 if reserved:  # idempotent refund
                     await credits.apply(db, uid, reserved, "job_refund", f"refund:{jid}", jid)
                 await db.commit()

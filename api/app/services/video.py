@@ -42,7 +42,9 @@ def _kenburns(w: int, h: int, duration: float, motion: str) -> str:
     n = max(1, math.ceil(duration * FPS))
     z, x, y = {"in": (f"1+0.15*on/{n}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
                "out": (f"1.15-0.15*on/{n}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
-               "pan": ("1.15", f"(iw-iw/zoom)*on/{n}", "ih/2-(ih/zoom/2)")}[motion]
+               "pan": ("1.15", f"(iw-iw/zoom)*on/{n}", "ih/2-(ih/zoom/2)"),
+               "left": ("1.15", f"(iw-iw/zoom)*(1-on/{n})", "ih/2-(ih/zoom/2)"),
+               "up": ("1.15", "iw/2-(iw/zoom/2)", f"(ih-ih/zoom)*(1-on/{n})")}[motion]
     return (f"scale={2 * w}:{2 * h}:force_original_aspect_ratio=increase,crop={2 * w}:{2 * h},"
             f"zoompan=z='{z}':x='{x}':y='{y}':d={n}:s={w}x{h}:fps={FPS},setsar=1,format=yuv420p")
 

@@ -6,8 +6,8 @@ from sqlalchemy import select
 
 from .. import credits
 from ..config import settings
-from ..models import ChannelProfile, Script, Topic, Video
-from . import llm, pure_seo as S, thumbnail as T
+from ..models import Script, Topic, Video
+from . import channels, llm, pure_quality as Q, pure_seo as S, thumbnail as T
 from .pure import LANG_NAMES
 from .sources import generate_image
 
@@ -25,7 +25,7 @@ async def build_seo(db, job) -> dict:
     v = await _own_video(db, job)
     script = await db.get(Script, v.script_id)
     topic = await db.get(Topic, script.topic_id) if script else None
-    prof = await db.get(ChannelProfile, job.user_id)
+    prof = await channels.load_profile(db, job.user_id)
     insight = (prof.data.get("insight") if prof else {}) or {}
     lang = LANG_NAMES.get(v.language, v.language)
     outline = [{"section": s.get("section"), "start": s.get("start")} for s in (v.meta or {}).get("scenes", [])][:60]
@@ -59,6 +59,7 @@ Return JSON: {{"titles":[{{"text" (max 70 chars),"angle" (why it works, 1 short 
     hooks = [S.hook_words(h) for h in (out.get("thumbnail_hooks") or []) if S.hook_words(h)][:3]
     while len(hooks) < 3:
         hooks.append(S.hook_words(titles[len(hooks) % len(titles)]["text"]))
+    titles = Q.rank_titles(titles[:5], hooks[0], v.language)     # best-scoring title first: unattended runs use it
     chapters = S.build_chapters((v.meta or {}).get("scenes", []), v.duration)
     disclosure = "This video uses AI-generated narration" + (" and AI-generated imagery." if (v.meta or {}).get("ai_images") else ".")
     hashtags = S.clean_hashtags(out.get("hashtags"))

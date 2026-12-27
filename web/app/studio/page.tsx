@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { API, api, put, signOut } from "../api";
 import VideoStep from "./VideoStep";
+import ChannelPicker from "../ChannelPicker";
 import PublishStep from "./PublishStep";
+import { APP_NAME } from "../brand";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Me = { name: string; email: string | null; email_verified: boolean; credits: number; connected: { provider: string }[] };
@@ -57,7 +59,7 @@ export default function Studio() {
 
   return (
     <div className="dash">
-      <div className="row"><div className="brand"><span className="logo" />CreatorFlow Studio</div><div className="row"><div className="credit"><b>{me.credits}</b> credits</div><a className="btn mini" style={{ width: "auto" }} href="/dashboard">Buy credits</a><a className="btn mini" style={{ width: "auto" }} href="/autopilot">Autopilot</a><a className="btn mini" style={{ width: "auto" }} href="/automations">Inbox</a><a className="btn mini" style={{ width: "auto" }} href="/settings">Account</a><button className="btn mini" style={{ width: "auto" }} onClick={signOut}>Sign out</button></div></div>
+      <div className="row"><div className="brand"><span className="logo" />{APP_NAME} Studio</div><div className="row"><div className="credit"><b>{me.credits}</b> credits</div><a className="btn mini" style={{ width: "auto" }} href="/dashboard">Buy credits</a><a className="btn mini" style={{ width: "auto" }} href="/autopilot">Autopilot</a><a className="btn mini" style={{ width: "auto" }} href="/automations">Inbox</a><a className="btn mini" style={{ width: "auto" }} href="/settings">Account</a><button className="btn mini" style={{ width: "auto" }} onClick={signOut}>Sign out</button></div></div>
       <div className="stepper" role="tablist">
         {["1 · Channel", "2 · Topics", "3 · Script", "4 · Video", "5 · Publish"].map((n, i) => (
           <button key={n} aria-current={step === i ? "step" : undefined} disabled={(i === 1 && !channel) || (i === 2 && !approved.length) || (i === 3 && !myScripts.some((s) => s.status === "approved")) || (i === 4 && !myVideos.length)} onClick={() => setStep(i)}>{n}</button>
@@ -70,6 +72,7 @@ export default function Studio() {
       {step === 0 && !busy && (
         <section className="card">
           <h2>Your channel</h2>
+          {hasYT && <ChannelPicker onChange={() => { setScript(null); setTopicId(""); refresh(); }} />}
           {(!hasYT || !hasIG) && <><p className="hint">Connect your channel so we can learn your style and audience. We only read data. Nothing is posted without your approval.</p>
             <div className="stack">{!hasYT && <a className="btn primary" href={`${API}/auth/google/start`}>▶ Connect YouTube</a>}{!hasIG && <a className="btn" href={`${API}/auth/instagram/start`}>◎ Connect Instagram</a>}</div></>}
           {(hasYT || hasIG) && !channel && <div className="stack" style={{ marginTop: 12 }}><p className="hint">We'll read your recent posts (free, takes about a minute).</p>

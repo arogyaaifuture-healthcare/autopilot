@@ -31,6 +31,8 @@ R = [
              note="Languages per ElevenLabs docs. Kannada/Malayalam not confirmed. Price is a placeholder.", verified=False),
     Provider("sarvam", "voice", "Sarvam AI (Indian languages)", True, 8, 2.0, "minute", frozenset({"en", "hi", "bn", "pa", "ta", "te", "mr", "gu", "kn", "ml"}),
              note="All 10 languages per Sarvam docs. Price is a placeholder.", verified=False),
+    Provider("google_tts", "voice", "Google Cloud voice (low cost)", True, 7, 1.0, "minute", frozenset({"en", "hi", "bn", "pa", "ta", "te", "mr", "gu", "kn", "ml"}),
+             note="Google gives a monthly free character allowance; needs a billing account.", verified=False),
     Provider("oss_tts", "voice", "Open-source TTS (free)", False, 4, 0, "minute", frozenset({"en", "hi"}), verified=False),
     Provider("stock_free", "visuals", "Free stock footage (Pexels-style)", False, 6, 0, "minute", note="Check license per asset", verified=False),
     Provider("ai_image", "visuals", "AI images", True, 8, 1.5, "minute", verified=False),
@@ -38,8 +40,8 @@ R = [
     Provider("music_free", "music", "Royalty-free music library", False, 6, 0, "video", note="Check license per track", verified=False),
 ]
 # Only tools that are actually built are offered. Phase 3 adds voice, stock visuals and music.
-IMPLEMENTED = {"yt_data", "llm_premium", "eleven", "sarvam", "stock_free", "music_free"}
-KEY_FOR = {"eleven": "elevenlabs", "sarvam": "sarvam", "llm_premium": "anthropic", "ai_image": "openai", "ai_clip": "runway"}
+IMPLEMENTED = {"yt_data", "llm_premium", "eleven", "sarvam", "google_tts", "stock_free", "music_free"}
+KEY_FOR = {"eleven": "elevenlabs", "sarvam": "sarvam", "google_tts": "google_tts", "llm_premium": "anthropic", "ai_image": "openai", "ai_clip": "runway"}
 BY_STEP: dict[str, list[Provider]] = {s: [p for p in R if p.step == s] for s in STEPS}
 
 
@@ -47,8 +49,9 @@ def _supports(p: Provider, lang: str) -> bool:
     return not p.languages or lang in p.languages
 
 
-def choose(step: str, mode: str, lang: str, override: str | None = None) -> Provider:
-    cands = [p for p in BY_STEP[step] if p.id in IMPLEMENTED and _supports(p, lang) and p.commercial_ok]
+def choose(step: str, mode: str, lang: str, override: str | None = None, off: set | None = None) -> Provider:
+    """`off` = built tools that have no key on this server."""
+    cands = [p for p in BY_STEP[step] if p.id in IMPLEMENTED and _supports(p, lang) and p.commercial_ok and p.id not in (off or set())]
     if override:
         for p in cands:
             if p.id == override:
@@ -69,19 +72,19 @@ def choose(step: str, mode: str, lang: str, override: str | None = None) -> Prov
     return max(cands, key=lambda p: p.quality)
 
 
-def preview(minutes: int, lang: str, mode: str, overrides: dict | None = None, steps: list[str] | None = None, byok: set | None = None) -> dict:
+def preview(minutes: int, lang: str, mode: str, overrides: dict | None = None, steps: list[str] | None = None, byok: set | None = None, off: set | None = None) -> dict:
     overrides = overrides or {}
     byok = byok or set()
     items, total = [], 0
     for step in steps or STEPS:
-        p = choose(step, mode, lang, overrides.get(step))
+        p = choose(step, mode, lang, overrides.get(step), off)
         own = KEY_FOR.get(p.id) in byok
         credits = 0 if own else math.ceil(p.credits * (minutes if p.unit == "minute" else 1))
         total += credits
         items.append({
             "step": step, "provider_id": p.id, "provider": p.name, "paid": p.paid and credits > 0, "byok": own,
             "credits": credits, "quality": p.quality, "note": p.note, "verified": p.verified,
-            "alternatives": [{"id": a.id, "name": a.name, "paid": a.paid} for a in BY_STEP[step] if a.id in IMPLEMENTED and _supports(a, lang) and a.id != p.id],
+            "alternatives": [{"id": a.id, "name": a.name, "paid": a.paid} for a in BY_STEP[step] if a.id in IMPLEMENTED and _supports(a, lang) and a.id != p.id and a.id not in (off or set())],
         })
     return {"minutes": minutes, "language": lang, "mode": mode, "total_credits": total, "items": items,
             "disclaimer": "Estimates. Provider prices are being verified before launch."}

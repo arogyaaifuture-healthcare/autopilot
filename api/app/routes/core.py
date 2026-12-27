@@ -27,7 +27,7 @@ def _preview(b: PreviewIn):
     if b.mode not in registry.MODES:
         raise HTTPException(400, "Mode must be free, balanced or best")
     try:
-        return registry.preview(b.minutes, b.language, b.mode, b.overrides)
+        return registry.preview(b.minutes, b.language, b.mode, b.overrides, off=set() if settings.google_tts_api_key else {"google_tts"})
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -36,7 +36,7 @@ def _preview(b: PreviewIn):
 async def me(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     accts = (await db.scalars(select(OAuthAccount).where(OAuthAccount.user_id == user.id))).all()
     return {"id": user.id, "name": user.name, "email": user.email, "email_verified": user.email_verified,
-            "connected": [{"provider": a.provider, "name": a.display_name} for a in accts],
+            "connected": [{"id": a.id, "provider": a.provider, "name": a.channel_title or a.display_name} for a in accts],
             "credits": await credits.balance(db, user.id)}
 
 

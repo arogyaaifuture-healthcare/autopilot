@@ -2,6 +2,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { API, api } from "./api";
+import { APP_NAME } from "./brand";
 
 const HeroScene = dynamic(() => import("./HeroScene"), { ssr: false });
 
@@ -39,7 +40,7 @@ export default function Home() {
   return (
     <div className="shell">
       <section>
-        <div className="brand"><span className="logo" />CreatorFlow</div>
+        <div className="brand"><span className="logo" />{APP_NAME}</div>
         <h1>Your channel, <em>on autopilot.</em></h1>
         <HeroScene />
         <p className="sub">We study what your audience loves, find what's trending, write the script in your language, and make the video. You approve every step.</p>

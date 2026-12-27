@@ -1,0 +1,9 @@
+# HTTPS certificates are obtained automatically for both names. Point DNS A records for DOMAIN and api.DOMAIN at the server first.
+{$DOMAIN} {
+	reverse_proxy web:3000
+}
+
+api.{$DOMAIN} {
+	respond /metrics 404
+	reverse_proxy api:8000
+}
