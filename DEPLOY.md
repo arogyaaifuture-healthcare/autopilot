@@ -64,6 +64,11 @@ Upgrading an existing install:
 4. **While testing:** add each user's Gmail under "Test users" (100 at most). Their connection expires every 7 days and they reconnect.
 5. **For public sign-up:** publish the app and submit for verification: a reason for each YouTube scope and an unlisted screen recording
    showing the consent screen and how each scope is used. Without it, new users see a warning and are capped at 100.
+6. Comment management asks, only from users who turn it on, for `https://www.googleapis.com/auth/youtube.force-ssl`. Add it to the
+   consent screen and include it in the same verification (the redirect URI is the same as above).
+- Comment quota: replying or holding a comment costs 50 units, and the whole service shares 10,000 units a day by default.
+  `YOUTUBE_ACTION_UNITS_PER_DAY=7000` allows 140 comment actions a day **across all users**, leaving room for reading.
+  Apply for a higher quota (YouTube API Services audit and quota extension form) before many people use it.
 - Uploads: each project has its own daily upload quota (default 100 a day). Request more in the console before you need it.
 
 ### Meta (Instagram) - only needed for Instagram posting
