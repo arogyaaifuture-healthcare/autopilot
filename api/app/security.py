@@ -19,17 +19,17 @@ def verify_password(pw: str, hashed: str | None) -> bool:
     return bool(hashed) and bcrypt.checkpw(pw.encode()[:72], hashed.encode())
 
 
-def make_token(user_id: str, days: int = 7) -> str:
+def make_token(user_id: str, version: int = 0, days: int = 7) -> str:
     exp = datetime.now(timezone.utc) + timedelta(days=days)
-    return jwt.encode({"sub": user_id, "exp": exp}, settings.jwt_secret, algorithm=ALGO)
+    return jwt.encode({"sub": user_id, "v": version, "exp": exp}, settings.jwt_secret, algorithm=ALGO)
 
 
-def read_token(token: str) -> str | None:
+def read_token(token: str) -> tuple[str, int] | None:
     try:
         d = jwt.decode(token, settings.jwt_secret, algorithms=[ALGO])
     except jwt.PyJWTError:
         return None
-    return None if "p" in d else d["sub"]  # purpose tokens (reset/verify) must never work as a session
+    return None if "p" in d else (d["sub"], d.get("v", 0))  # purpose tokens (reset/verify) must never work as a session
 
 
 def make_purpose_token(sub: str, purpose: str, minutes: int, **extra) -> str:

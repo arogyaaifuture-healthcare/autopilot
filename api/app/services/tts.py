@@ -24,6 +24,8 @@ class TTSError(Exception):
 async def synthesize(text: str, voice_id: str, lang: str, prev_text: str | None = None, next_text: str | None = None,
                      provider: str = "elevenlabs") -> tuple[bytes, dict | None]:
     """One scene -> (mp3 bytes, per-character alignment or None). Sarvam gives no timings: captions then use length-weighted timing."""
+    if voice_id and not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", voice_id):
+        raise TTSError("That voice is not valid. Choose one from the list.")
     if len(text) > 2000:
         raise TTSError("A scene is too long for one voice request. Shorten it (max 2000 characters).")
     if provider == "google":

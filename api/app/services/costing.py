@@ -6,6 +6,7 @@ from ..providers import registry
 
 MUSIC_MOODS = ("off", "calm", "uplift", "dark", "library")
 STYLES = ("cinematic", "clean")
+CHARS_PER_MINUTE = 1200     # generous: normal speech is below this in all supported languages
 VOICE_PROVIDER_ID = {"elevenlabs": "eleven", "sarvam": "sarvam", "google": "google_tts"}
 
 
@@ -19,7 +20,9 @@ def video_plan(script, *, mode: str = "balanced", voice_provider: str = "auto", 
         raise ValueError("Unknown voice provider")
     scenes = script.content.get("scenes", [])
     n = len(scenes)
-    minutes = max(1, math.ceil(script.content.get("est_total_seconds", script.minutes * 60) / 60))
+    # editing a script must not buy a longer video at the old price: the text itself sets a floor
+    chars = sum(len(sc.get("narration", "")) for sc in scenes)
+    minutes = max(1, math.ceil(script.content.get("est_total_seconds", script.minutes * 60) / 60), math.ceil(chars / CHARS_PER_MINUTE))
     overrides = {} if voice_provider == "auto" else {"voice": VOICE_PROVIDER_ID[voice_provider]}
     # the Google voice needs a key, and room in this month's allowance unless the user brought their own key
     usable = "google_tts" in user_providers or (bool(getattr(settings, "google_tts_api_key", "")) and not google_full)

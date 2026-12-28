@@ -244,7 +244,7 @@ async def _make_piece(db, rid: str, uid: str, cfg: dict, tid: str, piece: dict, 
     script = await db.get(Script, sid)
     try:
         plan = costing.video_plan(script, mode=cfg["mode"], voice_provider=cfg["voice_provider"], ai_fallback=cfg["ai_fallback"],
-                                  ai_clips=cfg["ai_clips"], user_providers=await keys.providers_for(db, uid),
+                                  ai_clips=cfg["ai_clips"], user_providers=keys.loaded(),
                                   google_full=await costing.google_full(db, script))
     except ValueError as e:
         raise RunError(str(e))

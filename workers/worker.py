@@ -2,8 +2,10 @@
 runs the Autopilot and inbox schedulers, and fails + refunds jobs that got stuck."""
 import asyncio
 import logging
+import shutil
 import sys
 import time
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, "/app")
@@ -29,6 +31,8 @@ async def handle(job: Job, db) -> dict:
         raise ValueError(f"Unknown job type: {job.kind}")
     keys.use(await keys.load(db, job.user_id))   # the user's own provider keys, if any, for this job
     channels.use((job.payload or {}).get("channel_id"))
+    if set((job.payload or {}).get("own_keys", [])) - keys.loaded():
+        raise ValueError("An API key you had saved was removed before this started. Please try again.")
     return await handler(db, job)
 
 
@@ -67,6 +71,8 @@ async def schedulers():
 
 
 async def main():
+    from app.config import settings
+    logging.getLogger("httpx").setLevel(logging.WARNING)     # request URLs can contain tokens
     asyncio.create_task(schedulers())
     last_reap = 0.0
     while True:
@@ -88,6 +94,9 @@ async def main():
                 await db.rollback()
                 safe = isinstance(e, (YouTubeError, LLMError, ValueError, IGError, TTSError))
                 job = await db.get(Job, jid)
+                if not job:       # the account was deleted while this ran: remove what was just made
+                    shutil.rmtree(Path(settings.media_dir) / uid, ignore_errors=True)
+                    continue
                 job.status = "failed"
                 job.error = str(e)[:300] if safe else "Something went wrong on our side. Your credits were refunded."
                 if job.kind == "autopilot_run":   # steps are charged inside the run, so the run does its own refund

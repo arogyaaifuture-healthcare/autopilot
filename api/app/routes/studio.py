@@ -29,7 +29,8 @@ async def _enqueue(db: AsyncSession, user: User, kind: str, payload: dict, cost:
     active = await db.scalar(select(Job).where(Job.user_id == user.id, Job.kind == kind, Job.status.in_(["queued", "running"])))
     if active:  # no double-clicks, no double charges
         return {"id": active.id, "status": active.status, "credits_reserved": 0, "already_running": True}
-    payload = {**payload, "channel_id": await channels.current_channel_id(db, user.id)}   # switching channel later must not affect this job
+    payload = {**payload, "channel_id": await channels.current_channel_id(db, user.id),
+               "own_keys": sorted(await keys.providers_for(db, user.id))}      # the price assumed these keys   # switching channel later must not affect this job
     job = Job(user_id=user.id, kind=kind, payload=payload, credits_reserved=cost)
     db.add(job)
     try:

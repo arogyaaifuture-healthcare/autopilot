@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from .config import settings
@@ -45,6 +46,7 @@ def _setup_logging():
     root = logging.getLogger()
     root.handlers[:] = [h]
     root.setLevel(logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)     # request URLs can contain tokens
     if settings.sentry_dsn:
         try:
             import sentry_sdk
@@ -69,8 +71,20 @@ async def observe(request: Request, call_next):
         response.headers.setdefault("Referrer-Policy", "same-origin")
         return response
     finally:
-        route = getattr(request.scope.get("route"), "path", request.url.path if status == 404 else "unmatched")
+        route = getattr(request.scope.get("route"), "path", "unmatched")
         ops.record(request.method, route, status, time.perf_counter() - t0)
+
+
+@app.middleware("http")
+async def same_origin_writes(request: Request, call_next):
+    """A signed-in browser may only change things from our own site (the cookie alone is not proof: sibling subdomains send it too)."""
+    origin = request.headers.get("origin")
+    if request.method not in ("GET", "HEAD", "OPTIONS") and origin and "session" in request.cookies \
+            and origin.rstrip("/") not in (settings.web_url.rstrip("/"), settings.api_url.rstrip("/")):
+        return JSONResponse({"detail": "This request came from another site."}, status_code=403)
+    return await call_next(request)
+
+
 app.add_middleware(CORSMiddleware, allow_origins=[settings.web_url], allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])
 app.include_router(auth.router)

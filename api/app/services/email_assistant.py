@@ -2,6 +2,7 @@
 owner's instructions, never answers automated mail, never loops, never replies to old mail. Mode 'draft' only emails the owner a proposed reply."""
 import asyncio
 import email
+import hashlib
 import imaplib
 import logging
 import smtplib
@@ -16,6 +17,7 @@ from ..db import SessionLocal
 from ..models import EmailAutomation, EmailLog, User
 from ..security import decrypt
 from . import keys, llm, pure_email as E
+from .netguard import check_mail_server
 
 log = logging.getLogger("email_assistant")
 PER_SENDER_PER_DAY = 2
@@ -82,6 +84,11 @@ async def _deliver(*args) -> bool:
 def test_connection(a: dict) -> str | None:
     """Returns an error message, or None when both logins work."""
     try:
+        check_mail_server(a["imap_host"], a["imap_port"])
+        check_mail_server(a["smtp_host"], a["smtp_port"])
+    except ValueError as e:
+        return str(e)
+    try:
         M = imaplib.IMAP4_SSL(a["imap_host"], a["imap_port"], timeout=20); M.login(a["username"], a["password"]); M.logout()
     except Exception as e:
         return f"Could not sign in to the incoming mail server: {str(e)[:120]}"
@@ -109,6 +116,8 @@ async def poll_one(auto_id: str) -> None:
         keys.use(await keys.load(db, uid_user))
         creds = (auto.imap_host, auto.imap_port, auto.username, decrypt(auto.password_enc))
         try:
+            await asyncio.to_thread(check_mail_server, auto.imap_host, auto.imap_port)     # DNS may have changed since setup
+            await asyncio.to_thread(check_mail_server, auto.smtp_host, auto.smtp_port)
             new_last, items = await asyncio.to_thread(_imap_fetch, *creds, auto.last_uid)
             auto.last_error = None
         except Exception as e:
@@ -129,7 +138,10 @@ async def _handle(db, auto_id: str, raw: bytes, creds: tuple):
     auto = await db.get(EmailAutomation, auto_id)
     msg = email.message_from_bytes(raw, policy=policy.default)
     headers = {k.lower(): str(v) for k, v in msg.items()}
-    mid = headers.get("message-id", "").strip() or f"nomid-{hash(raw)}"
+    mid = headers.get("message-id", "").strip()
+    if not mid or len(mid) > 300:
+        mid = "sha-" + hashlib.sha256(mid.encode() or raw).hexdigest()
+    ref = hashlib.sha256(mid.encode()).hexdigest()[:32]           # one ledger entry per message, however long its id
     sender = headers.get("from", "")
     subject = headers.get("subject", "")
     aid, uid, own = auto.id, auto.user_id, auto.username
@@ -156,7 +168,7 @@ async def _handle(db, auto_id: str, raw: bytes, creds: tuple):
     cost = 0 if keys.mine("anthropic") else settings.email_reply_credits
     try:
         if cost:
-            await credits.apply(db, uid, -cost, "email_reply", f"email:{aid}:{mid}"[:100])
+            await credits.apply(db, uid, -cost, "email_reply", f"email:{aid}:{ref}")
             await db.commit()
     except credits.InsufficientCredits:
         await db.rollback()
@@ -166,7 +178,7 @@ async def _handle(db, auto_id: str, raw: bytes, creds: tuple):
     except Exception:
         await db.rollback()
         if cost:
-            await credits.apply(db, uid, cost, "email_reply_refund", f"email-refund:{aid}:{mid}"[:100])
+            await credits.apply(db, uid, cost, "email_reply_refund", f"email-refund:{aid}:{ref}")
             await db.commit()
         return await record("error", "the AI writer was unavailable")
     if not reply:
@@ -180,7 +192,7 @@ async def _handle(db, auto_id: str, raw: bytes, creds: tuple):
         done = "drafted"
     if not await _deliver(auto.smtp_host, auto.smtp_port, creds[2], creds[3], out):
         if cost:
-            await credits.apply(db, uid, cost, "email_reply_refund", f"email-refund:{aid}:{mid}"[:100])
+            await credits.apply(db, uid, cost, "email_reply_refund", f"email-refund:{aid}:{ref}")
             await db.commit()
         return await record("error", "could not send through your mail server; the credit was refunded", reply)
     await record(done, "", reply)

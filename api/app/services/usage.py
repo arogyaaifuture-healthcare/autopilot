@@ -20,6 +20,12 @@ async def has_room(db, key: str, amount: int, limit: int) -> bool:
     return (used or 0) + amount <= limit
 
 
+async def first_time(db, key: str) -> bool:
+    """True only the first time ever this key is seen. Runs in the caller's transaction."""
+    q = insert(Usage).values(key=key, month="once", amount=1).on_conflict_do_nothing().returning(Usage.amount)
+    return (await db.execute(q)).first() is not None
+
+
 async def take(key: str, amount: int, limit: int) -> bool:
     """Count `amount` against this calendar month. False (and nothing counted) if it would pass `limit`. 0 = no limit."""
     if limit and amount > limit:

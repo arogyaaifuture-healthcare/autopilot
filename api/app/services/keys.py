@@ -26,6 +26,10 @@ async def providers_for(db, user_id: str) -> set[str]:
     return set((await db.scalars(select(UserKey.provider).where(UserKey.user_id == user_id))).all())
 
 
+def loaded() -> set[str]:
+    return set(_cur.get())
+
+
 def use(keys: dict) -> None:
     _cur.set(dict(keys))
 
