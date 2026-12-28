@@ -1,7 +1,6 @@
 """Channel manager: only what the owner switched on happens, and "ask" means nothing leaves without them."""
 import asyncio
 import types
-from datetime import datetime, timezone
 
 import pytest
 
@@ -119,4 +118,58 @@ def test_comments_and_email_wait_for_the_owner(monkeypatch):
         assert len(mails) == 1 and mails[0]["To"] == "fan@example.org"
         await owner.aclose()
         await other.aclose()
+    asyncio.run(run())
+
+
+@needs_db
+def test_channel_check_runs_for_that_channel_and_the_scheduler_survives_errors(monkeypatch):
+    _env()
+
+    async def run():
+        import importlib.util
+        from pathlib import Path
+        from app import credits
+        from app.db import SessionLocal
+        from app.models import ChannelAssistant, ChannelProfile, OAuthAccount, User
+        from app.services import comments, llm, youtube
+        spec = importlib.util.spec_from_file_location("kp_worker", Path(youtube.__file__).parents[3] / "workers" / "worker.py")
+        worker = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(worker)
+        seen = []
+
+        async def ask_json(system, user, max_tokens):
+            seen.append(user)
+            return {"fix": "Shorten the intro", "why": "Viewers leave early", "steps": ["a", "b", "c", "d"], "cannot_tell": "Revenue"}
+        monkeypatch.setattr(llm, "ask_json", ask_json)
+
+        await _fresh()
+        c = _client()
+        uid = await _register(c, "q@example.com")
+        async with SessionLocal() as db:
+            (await db.get(User, uid)).email_verified = True
+            for cid in ("UC1", "UC2"):
+                db.add(OAuthAccount(user_id=uid, provider="google", provider_user_id=cid, channel_id=cid, channel_title=cid,
+                                    scopes=comments.SCOPE, selected=cid == "UC1"))
+                db.add(ChannelProfile(user_id=uid, channel_id=cid, data={"insight": f"only-{cid}"}))
+            await db.commit()
+        r = await c.post("/manage/channels/UC2/check")                # not the channel selected in Studio
+        assert r.status_code == 200, r.text
+        assert (await c.post("/manage/channels/UC1/check")).status_code == 409
+        async with SessionLocal() as db:
+            job = await worker.claim(db)
+            out = await worker.handle(job, db)
+        assert "only-UC2" in seen[0] and "only-UC1" not in seen[0] and len(out["steps"]) == 3
+        chans = {x["channel_id"]: x for x in (await c.get("/manage")).json()["channels"]}
+        assert chans["UC2"]["audit"]["fix"] == "Shorten the intro" and chans["UC1"]["audit"] is None
+
+        assert (await c.post("/manage/channels/UC1", json={"enabled": True})).status_code == 200
+
+        async def expired(db, acct):
+            raise youtube.YouTubeError("Reconnect your channel")
+        monkeypatch.setattr(youtube, "access_token", expired)
+        async with SessionLocal() as db:
+            assert await comments.tick(db) == 1
+            assert (await db.get(ChannelAssistant, (uid, "UC1"), populate_existing=True)).last_error == "Reconnect your channel"
+            assert await comments.tick(db) == 0                         # not polled again until it is due
+        await c.aclose()
     asyncio.run(run())

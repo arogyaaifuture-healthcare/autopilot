@@ -1,6 +1,6 @@
 """Credit purchases. Credits are ONLY granted from signature-verified webhooks, never from the browser.
 India: UPI only (Razorpay). Outside India: PayPal, in US dollars; credits are granted from PayPal's own server answer or signed webhook.
-PACK PRICES ARE PLACEHOLDERS: set them after you measure real cost per finished minute (see README)."""
+How the pack prices were worked out, and what to re-check, is in PRICING.md."""
 import json
 import logging
 
@@ -21,6 +21,7 @@ log = logging.getLogger("billing")
 router = APIRouter(prefix="/billing", tags=["billing"])
 
 PACKS = {
+    "trial": {"label": "Trial", "credits": 35, "inr_paise": 19900, "usd": "2.99"},
     "starter": {"label": "Starter", "credits": 100, "inr_paise": 49900, "usd": "6.99"},
     "creator": {"label": "Creator", "credits": 500, "inr_paise": 199900, "usd": "24.99"},
     "studio": {"label": "Studio", "credits": 2000, "inr_paise": 699900, "usd": "84.99"},

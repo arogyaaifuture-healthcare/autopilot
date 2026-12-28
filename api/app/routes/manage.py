@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import settings
 from ..db import get_db
 from ..deps import rate_limit
-from ..models import AutopilotRun, ChannelAssistant, CommentItem, EmailAutomation, EmailLog, User
+from ..models import AutopilotRun, ChannelAssistant, CommentItem, EmailAutomation, EmailLog, Job, User
 from ..security import decrypt
 from ..services import channels, comments, email_assistant, keys
 from ..services import pure_comments as P
@@ -75,6 +75,9 @@ async def save(channel_id: str, body: AssistantIn, user: User = Depends(rate_lim
 @router.post("/channels/{channel_id}/check")
 async def check(channel_id: str, user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
     await _own_channel(db, user, channel_id)
+    running = await db.scalar(select(Job).where(Job.user_id == user.id, Job.kind == "channel_check", Job.status.in_(["queued", "running"])))
+    if running and running.payload.get("channel_id") != channel_id:    # never show one channel's result under another
+        raise HTTPException(409, "Another channel is being checked. Try again when it has finished.")
     channels.use(channel_id)      # this request only: the channel chosen in Studio stays as it is
     cost = 0 if "anthropic" in await keys.providers_for(db, user.id) else settings.channel_check_credits
     return await _enqueue(db, user, "channel_check", {}, cost)

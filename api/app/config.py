@@ -19,7 +19,8 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 120
     max_video_minutes: int = 30
     anthropic_api_key: str = ""
-    llm_model: str = "claude-sonnet-5-5"
+    llm_model: str = "claude-sonnet-5-6"
+    llm_effort: str = "low"            # low | medium | high; empty = do not send it (for a model without the setting)
     analysis_ttl_hours: int = 24
     topics_credit_cost: int = 2
     cookie_domain: str = ""          # production: ".yourdomain.com" so app. and api. subdomains share the session
@@ -39,7 +40,7 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_image_model: str = "gpt-image-2.5-sunburst"   # gpt-image-1 was retired; check OpenAI's current model list
     openai_image_quality: str = "low"
-    ai_image_credits: int = 2            # PLACEHOLDER: set from OpenAI's real price for your quality setting
+    ai_image_credits: int = 2            # see PRICING.md; raise it if you raise the image quality
     seo_credit_cost: int = 1
     pexels_hourly_budget: int = 150      # Pexels free tier is 200 requests/hour; keep headroom
     media_dir: str = "./media"
@@ -49,7 +50,7 @@ class Settings(BaseSettings):
     runway_api_key: str = ""
     runway_model: str = "gen4_turbo"
     ai_clip_seconds: int = 5
-    ai_clip_credits: int = 10            # per animated clip, on top of nothing else: the still is included. PLACEHOLDER price
+    ai_clip_credits: int = 10            # per animated clip; the still image is charged separately (PRICING.md)
     sarvam_api_key: str = ""
     sarvam_model: str = "bulbul:v3"
     sarvam_speaker: str = "shubh"
