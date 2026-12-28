@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 
-from ..models import ChannelProfile, OAuthAccount, Script, Topic
+from ..models import ChannelAssistant, ChannelProfile, OAuthAccount, Script, Topic
 from . import channels, llm, pure_quality as Q, youtube
 from .pure import LANG_NAMES, channel_metrics, clean, est_seconds, pick_region, plan_sections
 
@@ -109,11 +109,14 @@ async def write_script(db, job) -> dict:
     lang_name = LANG_NAMES.get(lang, lang)
     prof = await channels.load_profile(db, job.user_id)
     style = (prof.data.get("insight") if prof else {}) or {}
+    helper = await db.get(ChannelAssistant, (job.user_id, prof.channel_id)) if prof else None
+    voice = helper.voice if helper else ""
     plan = plan_sections(minutes, lang)
     sys = (f"You write spoken YouTube scripts in {lang_name}. Write for the EAR: natural, conversational, the way a native creator "
            "talks, not a translation and not bookish. No emojis, markdown, stage directions or hashtags inside narration. "
            "Spell out numbers and symbols as they are spoken. Never invent statistics, quotes or events; put anything factual "
-           "that needs checking in claims_to_verify.")
+           "that needs checking in claims_to_verify."
+           + (f" The channel owner's own voice notes (follow their wording and what they will not claim): {voice[:2000]}" if voice else ""))
     outline = await llm.ask_json(sys, f"""{UNTRUSTED}
 <data>Topic: {topic.title}. Angle: {topic.data.get('angle')}. Channel style: {style.get('content_style')}</data>
 Plan {len(plan)} sections for a {minutes}-minute video. JSON: {{"video_title","hooks" (5 different opening lines of 1-2 spoken sentences each, strongest first),

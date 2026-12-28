@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    mail_from: str = "CreatorFlow <no-reply@localhost>"   # set MAIL_FROM to your own name and domain
+    mail_from: str = "KathaPilot <no-reply@localhost>"   # set MAIL_FROM to your own name and domain
     eleven_api_key: str = Field(default="", validation_alias=AliasChoices("ELEVENLABS_API_KEY", "ELEVEN_API_KEY"))
     eleven_model_id: str = "eleven_v3"   # Bengali and Punjabi are listed for eleven_v3 only (not multilingual_v2)
     eleven_default_voice_id: str = ""
@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     log_json: bool = True
     autopilot_tick_seconds: int = 30
     email_reply_credits: int = 1
+    comment_batch_credits: int = 1           # per batch of up to 20 new comments sorted and drafted
+    comment_poll_minutes: int = 30
+    channel_check_credits: int = 1
+    youtube_action_units_per_day: int = 7000   # replies and holds cost 50 units each of the 10,000 daily quota shared by everyone
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
@@ -73,7 +77,7 @@ class Settings(BaseSettings):
     # Google Cloud Text-to-Speech: all 10 languages, large monthly free allowance
     google_tts_api_key: str = ""
     google_tts_monthly_chars: int = 3_500_000   # our own stop, below Google's free WaveNet allowance; 0 = no limit
-    app_name: str = "CreatorFlow"
+    app_name: str = "KathaPilot"
 
 
 settings = Settings()

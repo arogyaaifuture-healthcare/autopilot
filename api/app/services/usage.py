@@ -1,4 +1,5 @@
 """Keeps a shared provider allowance from turning into a surprise bill."""
+import hashlib
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -6,6 +7,10 @@ from sqlalchemy.dialects.postgresql import insert
 
 from ..db import SessionLocal
 from ..models import Usage
+
+
+def fingerprint(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:32]
 
 
 def _month() -> str:

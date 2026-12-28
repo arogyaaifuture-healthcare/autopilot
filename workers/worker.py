@@ -17,10 +17,11 @@ from app.models import Job  # noqa: E402
 from app.services import keys  # noqa: E402
 from app.services.llm import LLMError  # noqa: E402
 from app.services.tts import TTSError  # noqa: E402
-from app.services import autopilot, channels, email_assistant  # noqa: E402
+from app.services import autopilot, channel_check, channels, comments, email_assistant  # noqa: E402
 from app.services.pipeline import HANDLERS  # noqa: E402
 
 HANDLERS["autopilot_run"] = autopilot.run_autopilot
+HANDLERS["channel_check"] = channel_check.run_check
 from app.services.pure_instagram import IGError  # noqa: E402
 from app.services.youtube import YouTubeError  # noqa: E402
 
@@ -61,7 +62,7 @@ async def schedulers():
     """Autopilot starts and inbox polling. Safe to run in every worker: row locks make each due item run exactly once."""
     from app.config import settings
     while True:
-        for name, fn in (("autopilot", autopilot.tick), ("email", email_assistant.tick)):
+        for name, fn in (("autopilot", autopilot.tick), ("email", email_assistant.tick), ("comments", comments.tick)):
             try:
                 async with SessionLocal() as sdb:
                     await fn(sdb)

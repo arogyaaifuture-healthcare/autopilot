@@ -148,18 +148,18 @@ async def _handle(db, auto_id: str, raw: bytes, creds: tuple):
     if await db.scalar(select(EmailLog.id).where(EmailLog.automation_id == aid, EmailLog.message_id == mid)):
         return
 
-    async def record(action, reason="", reply=""):
-        db.add(EmailLog(automation_id=aid, user_id=uid, message_id=mid, from_addr=sender[:320], subject=subject[:300], action=action, reason=reason[:300], reply_text=reply))
+    async def record(action, reason="", reply="", meta=None):
+        db.add(EmailLog(automation_id=aid, user_id=uid, message_id=mid, from_addr=sender[:320], subject=subject[:300], action=action, reason=reason[:300], reply_text=reply, meta=meta))
         await db.commit()
 
     why = E.skip_reason(headers, sender, own)
     if why:
         return await record("skipped", why)
     day = datetime.now(timezone.utc) - timedelta(hours=24)
-    today = await db.scalar(select(func.count(EmailLog.id)).where(EmailLog.automation_id == aid, EmailLog.created_at >= day, EmailLog.action.in_(["replied", "drafted"])))
+    today = await db.scalar(select(func.count(EmailLog.id)).where(EmailLog.automation_id == aid, EmailLog.created_at >= day, EmailLog.action.in_(["replied", "drafted", "pending"])))
     if today >= auto.max_per_day:
         return await record("skipped", f"daily limit of {auto.max_per_day} replies reached")
-    same = await db.scalar(select(func.count(EmailLog.id)).where(EmailLog.automation_id == aid, EmailLog.created_at >= day, EmailLog.from_addr == sender[:320], EmailLog.action.in_(["replied", "drafted"])))
+    same = await db.scalar(select(func.count(EmailLog.id)).where(EmailLog.automation_id == aid, EmailLog.created_at >= day, EmailLog.from_addr == sender[:320], EmailLog.action.in_(["replied", "drafted", "pending"])))
     if same >= PER_SENDER_PER_DAY:
         return await record("skipped", "already replied to this sender today")
     body_in = E.plain_text(msg)
@@ -183,6 +183,9 @@ async def _handle(db, auto_id: str, raw: bytes, creds: tuple):
         return await record("error", "the AI writer was unavailable")
     if not reply:
         return await record("skipped", "empty draft")
+    if auto.mode == "approve":      # kept until the owner presses Send on the Manage page
+        keep = {k: headers[k][:1000] for k in ("reply-to", "subject", "message-id", "references") if k in headers}
+        return await record("pending", "", reply, {"headers": keep, "excerpt": body_in[:600]})
     if auto.mode == "send":
         out = E.build_reply(headers, sender, own, "", reply, auto.signature)
         done = "replied"

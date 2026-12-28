@@ -34,6 +34,40 @@ class Usage(Base):
     amount: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
+class ChannelAssistant(Base):
+    """What the owner lets the app handle on one channel."""
+    __tablename__ = "channel_assistants"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    channel_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    modes: Mapped[dict] = mapped_column(JSON, default=dict)           # question|praise|correction|spam -> off|ask|auto
+    voice: Mapped[str] = mapped_column(Text, default="")              # how the owner talks, what never to claim
+    daily_limit: Mapped[int] = mapped_column(Integer, default=20)
+    watch_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    next_poll_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    last_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    audit: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class CommentItem(Base):
+    __tablename__ = "comment_items"
+    __table_args__ = (UniqueConstraint("channel_id", "comment_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[str] = mapped_column(String(64))
+    comment_id: Mapped[str] = mapped_column(String(128))
+    video_id: Mapped[str] = mapped_column(String(32), default="")
+    author: Mapped[str] = mapped_column(String(200), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(12), default="other")
+    action: Mapped[str] = mapped_column(String(8), default="none")     # reply | hold | none
+    reply_text: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending|sending|done|rejected|skipped|failed
+    error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    acted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class OAuthAccount(Base):
     __tablename__ = "oauth_accounts"
     # one Google login can own several YouTube channels (brand accounts), so the channel is part of the identity
@@ -215,7 +249,8 @@ class EmailLog(Base):
     message_id: Mapped[str] = mapped_column(String(300))
     from_addr: Mapped[str] = mapped_column(String(320), default="")
     subject: Mapped[str] = mapped_column(String(300), default="")
-    action: Mapped[str] = mapped_column(String(12))                    # replied | drafted | skipped | error
+    action: Mapped[str] = mapped_column(String(12))                    # replied | drafted | pending | sending | skipped | error
+    meta: Mapped[dict | None] = mapped_column(JSON, nullable=True)     # what is needed to send an approved draft
     reason: Mapped[str] = mapped_column(String(300), default="")
     reply_text: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
