@@ -130,7 +130,7 @@ def test_channel_check_runs_for_that_channel_and_the_scheduler_survives_errors(m
         from pathlib import Path
         from app import credits
         from app.db import SessionLocal
-        from app.models import ChannelAssistant, ChannelProfile, OAuthAccount, User
+        from app.models import ChannelAssistant, OAuthAccount, User
         from app.services import comments, llm, youtube
         spec = importlib.util.spec_from_file_location("kp_worker", Path(youtube.__file__).parents[3] / "workers" / "worker.py")
         worker = importlib.util.module_from_spec(spec)
@@ -142,6 +142,19 @@ def test_channel_check_runs_for_that_channel_and_the_scheduler_survives_errors(m
             return {"fix": "Shorten the intro", "why": "Viewers leave early", "steps": ["a", "b", "c", "d"], "cannot_tell": "Revenue"}
         monkeypatch.setattr(llm, "ask_json", ask_json)
 
+        async def token(db, acct):
+            return acct.channel_id
+
+        async def channel(tok, n=100):
+            return {"channel": {"id": tok, "title": tok}, "videos": [{"id": "v1", "title": f"only-{tok}", "published": "2026-01-01T00:00:00Z",
+                    "views": 10, "likes": 1, "comments": 0, "seconds": 100, "category": "22"}]}
+
+        async def curve(tok, vid):
+            return [(i * 10.0, 100.0 - i * 5) for i in range(10)]
+        monkeypatch.setattr(youtube, "access_token", token)
+        monkeypatch.setattr(youtube, "fetch_channel", channel)
+        monkeypatch.setattr(youtube, "retention_curve", curve)
+
         await _fresh()
         c = _client()
         uid = await _register(c, "q@example.com")
@@ -150,7 +163,6 @@ def test_channel_check_runs_for_that_channel_and_the_scheduler_survives_errors(m
             for cid in ("UC1", "UC2"):
                 db.add(OAuthAccount(user_id=uid, provider="google", provider_user_id=cid, channel_id=cid, channel_title=cid,
                                     scopes=comments.SCOPE, selected=cid == "UC1"))
-                db.add(ChannelProfile(user_id=uid, channel_id=cid, data={"insight": f"only-{cid}"}))
             await db.commit()
         r = await c.post("/manage/channels/UC2/check")                # not the channel selected in Studio
         assert r.status_code == 200, r.text
@@ -162,6 +174,14 @@ def test_channel_check_runs_for_that_channel_and_the_scheduler_survives_errors(m
         chans = {x["channel_id"]: x for x in (await c.get("/manage")).json()["channels"]}
         assert chans["UC2"]["audit"]["fix"] == "Shorten the intro" and chans["UC1"]["audit"] is None
 
+        async def shorts(system, user, max_tokens):
+            return {"shorts": [{"start": 1, "end": 31, "first_line": "Start here"}, {"start": 0, "end": 500, "first_line": "too long"}]}
+        monkeypatch.setattr(llm, "ask_json", shorts)
+        r = await c.post("/tools/shorts", json={"transcript": "1\n00:00:00,000 --> 00:00:40,000\nOne complete thought"})
+        assert r.status_code == 200, r.text
+        async with SessionLocal() as db:
+            out = await worker.handle(await worker.claim(db), db)
+        assert [x["seconds"] for x in out["shorts"]] == [30]
         assert (await c.post("/manage/channels/UC1", json={"enabled": True})).status_code == 200
 
         async def expired(db, acct):
@@ -172,4 +192,68 @@ def test_channel_check_runs_for_that_channel_and_the_scheduler_survives_errors(m
             assert (await db.get(ChannelAssistant, (uid, "UC1"), populate_existing=True)).last_error == "Reconnect your channel"
             assert await comments.tick(db) == 0                         # not polled again until it is due
         await c.aclose()
+    asyncio.run(run())
+
+
+@needs_db
+def test_new_uploads_wait_or_apply_as_chosen(monkeypatch):
+    _env()
+    written = []
+
+    async def run():
+        from sqlalchemy import select
+        from app import credits
+        from app.db import SessionLocal
+        from app.models import OAuthAccount, User, VideoSuggestion
+        from app.services import comments, llm, manager, youtube
+        live = {"v1": {"channelId": "UC1", "title": "old title", "description": "intro\nhttps://shop.example/x\n00:00 Start", "tags": ["a"], "categoryId": "22"}}
+
+        async def token(db, acct): return "t"
+        async def recent(tok, days): return [{"id": "v1", **live["v1"]}]
+        async def snippet(tok, vid): return dict(live[vid])
+        async def put(tok, vid, s):
+            written.append(s)
+            live[vid] = s
+        async def ask_json(*a, **k):
+            return {"titles": ["A clearer title"], "description": "Better intro\nhttps://shop.example/x\n00:00 Start", "tags": ["b"]}
+        monkeypatch.setattr(youtube, "access_token", token)
+        monkeypatch.setattr(youtube, "recent_uploads", recent)
+        monkeypatch.setattr(youtube, "video_snippet", snippet)
+        monkeypatch.setattr(youtube, "update_snippet", put)
+        monkeypatch.setattr(llm, "ask_json", ask_json)
+
+        await _fresh()
+        c, other = _client(), _client()
+        uid = await _register(c, "r@example.com")
+        await _register(other, "s@example.com")
+        async with SessionLocal() as db:
+            (await db.get(User, uid)).email_verified = True
+            db.add(OAuthAccount(user_id=uid, provider="google", provider_user_id="g", channel_id="UC1", channel_title="Ch", scopes=comments.SCOPE))
+            await db.commit()
+        r = await c.post("/manage/channels/UC1", json={"video_mode": "auto"})
+        assert r.status_code == 200, r.text
+        async with SessionLocal() as db:
+            start = await credits.balance(db, uid)
+            assert await manager.tick(db) == 1
+            assert start - await credits.balance(db, uid) == 1
+        assert written[-1]["title"] == "old title" and written[-1]["description"].startswith("Better intro") and written[-1]["categoryId"] == "22"
+        box = (await c.get("/manage/inbox")).json()["video_texts"]
+        assert len(box) == 1
+        body = {"title": "A clearer title", "description": box[0]["new"]["description"]}
+        assert (await other.post(f"/manage/videos/{box[0]['id']}/approve", json=body)).status_code == 404
+        r = await c.post(f"/manage/videos/{box[0]['id']}/approve", json=body)
+        assert r.status_code == 200, r.text
+        assert live["v1"]["title"] == "A clearer title"
+        assert (await c.post(f"/manage/videos/{box[0]['id']}/approve", json=body)).status_code == 409
+
+        async with SessionLocal() as db:
+            assert await manager.care(db, uid, "UC1") == 0      # never suggested twice
+            item = await db.scalar(select(VideoSuggestion))
+            item.status = "pending"
+            await db.commit()
+        live["v1"]["title"] = "the owner renamed it"            # an edit made on YouTube is never overwritten
+        assert (await c.post(f"/manage/videos/{box[0]['id']}/approve", json=body)).status_code == 409
+        assert live["v1"]["title"] == "the owner renamed it" and len(written) == 2
+        await c.aclose()
+        await other.aclose()
     asyncio.run(run())

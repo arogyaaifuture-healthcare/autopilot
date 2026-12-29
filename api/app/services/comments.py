@@ -2,7 +2,6 @@
 import json
 import logging
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy import func, select, update
@@ -14,6 +13,7 @@ from ..models import ChannelAssistant, CommentItem
 from . import keys, llm, usage, youtube
 from . import pure_comments as P
 from .channels import google_account
+from .manager import charged
 
 log = logging.getLogger("comments")
 API = "https://www.googleapis.com/youtube/v3"
@@ -31,7 +31,7 @@ async def _account(db, user_id: str, channel_id: str):
     if not acct:
         raise CommentError("This channel is not connected any more. Connect it again in Account.")
     if SCOPE not in (acct.scopes or ""):
-        raise CommentError("Allow comment management first (Manage page > Allow comments).")
+        raise CommentError("Allow channel management first (Manage page).")
     return acct
 
 
@@ -83,21 +83,12 @@ async def scan(db, user_id: str, channel_id: str) -> int:
     new = [c for c in found if c["id"] not in seen][:BATCH]
     if not new:
         return 0
-    cost = 0 if keys.mine("anthropic") else settings.comment_batch_credits
-    key = f"comments:{usage.fingerprint(user_id + ''.join(c['id'] for c in new))}"
-    if cost:
-        await credits.apply(db, user_id, -cost, "comment_triage", key)
-        await db.commit()
-    try:
-        sorted_ = await triage(a.voice, new)
+    voice = a.voice
+    async with charged(db, user_id, settings.comment_batch_credits, "comment_triage"):
+        sorted_ = await triage(voice, new)
         if not sorted_:
             raise llm.LLMError("The AI writer returned nothing usable")
-    except Exception:
-        await db.rollback()
-        if cost:
-            await credits.apply(db, user_id, cost, "comment_triage_refund", "r" + key)
-            await db.commit()
-        raise
+    a = await db.get(ChannelAssistant, (user_id, channel_id), populate_existing=True)
     modes = P.clean_modes(a.modes)
     queued = []
     for i, c in enumerate(new):
@@ -140,7 +131,7 @@ async def execute(db, user_id: str, item_id: str, text: str | None = None) -> Co
     await db.commit()
     if won.rowcount != 1:
         raise CommentError("This one was already handled.")
-    day = datetime.now(ZoneInfo("America/Los_Angeles")).date().isoformat()     # YouTube resets quota on Pacific time
+    day = youtube.quota_day()
     error = None
     if not await usage.take(f"ytq:{day}", ACTION_UNITS, settings.youtube_action_units_per_day):
         error = "Today's YouTube limit for this service is used up. Try again tomorrow."

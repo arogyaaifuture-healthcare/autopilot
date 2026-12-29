@@ -441,7 +441,7 @@ async def _merge(db, keep: User, gone: User) -> dict:
     import shutil
     from pathlib import Path
     from sqlalchemy import delete, update
-    from ..models import (AutopilotPlan, AutopilotRun, ChannelAssistant, ChannelProfile, CommentItem, EmailAutomation, EmailLog, Job, LedgerEntry, Script, Topic, UserKey, Video)
+    from ..models import (AutopilotPlan, AutopilotRun, ChannelAssistant, ChannelProfile, CommentItem, EmailAutomation, EmailLog, Job, LedgerEntry, Script, Topic, UserKey, Video, VideoSuggestion)
     root = Path(settings.media_dir)
     # media first (paths contain the user id)
     for v in (await db.scalars(select(Video).where(Video.user_id == gone.id))).all():
@@ -458,7 +458,7 @@ async def _merge(db, keep: User, gone: User) -> dict:
             await db.delete(x)
         else:
             x.user_id, x.selected = keep.id, x.selected and "google" not in have
-    for model in (LedgerEntry, Topic, Script, Video, Job, AutopilotPlan, AutopilotRun, EmailAutomation, EmailLog, CommentItem):
+    for model in (LedgerEntry, Topic, Script, Video, Job, AutopilotPlan, AutopilotRun, EmailAutomation, EmailLog, CommentItem, VideoSuggestion):
         await db.execute(update(model).where(model.user_id == gone.id).values(user_id=keep.id))
     # one-per-user tables: keep the signed-in account's own rows when both have one
     mine = set((await db.scalars(select(UserKey.provider).where(UserKey.user_id == keep.id))).all())

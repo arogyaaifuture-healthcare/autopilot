@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from .config import settings
 from .db import Base, engine
-from .routes import account, auth, automation, billing, core, manage, ops, public, studio
+from .routes import account, auth, automation, billing, core, manage, ops, public, studio, tools
 
 
 @asynccontextmanager
@@ -92,6 +92,7 @@ app.include_router(core.router)
 app.include_router(studio.router)
 app.include_router(billing.router)
 app.include_router(manage.router)
+app.include_router(tools.router)
 app.include_router(account.router)
 app.include_router(public.router)
 app.include_router(automation.router)

@@ -46,7 +46,27 @@ class ChannelAssistant(Base):
     watch_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     next_poll_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     last_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
-    audit: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    audit: Mapped[dict | None] = mapped_column(JSON, nullable=True)    # latest channel report
+    video_mode: Mapped[str] = mapped_column(String(8), default="off", server_default="off")   # new uploads: off|ask|auto
+    weekly_report: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    next_report_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_care_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    manage_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class VideoSuggestion(Base):
+    """A proposed change to the text of a video already on YouTube."""
+    __tablename__ = "video_suggestions"
+    __table_args__ = (UniqueConstraint("channel_id", "video_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[str] = mapped_column(String(64))
+    video_id: Mapped[str] = mapped_column(String(32))
+    old: Mapped[dict] = mapped_column(JSON, default=dict)              # title, description, tags when suggested
+    new: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending|sending|done|rejected|failed
+    error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 class CommentItem(Base):

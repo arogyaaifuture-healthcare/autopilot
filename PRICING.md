@@ -23,7 +23,8 @@ New accounts get 20 free credits, once per email address.
 | Sarvam voice (bulbul:v3), per minute | 2 | about ₹3.2 with GST |
 | ElevenLabs v3, per minute | 3 | about ₹6.7 |
 | Topic ideas | 2 | about ₹3-4 |
-| SEO text / channel check / email reply / 20 comments | 1 | about ₹1-2.5 |
+| SEO text / new-upload text / channel report / email reply / 20 comments | 1 | about ₹1-3 |
+| Shorts finder | 2 | about ₹4 for a long transcript |
 | AI image (GPT Image 2.5, low) | 2 | about ₹0.45 |
 | AI clip (Runway gen4_turbo, 5 s) | 10 + 2 | about ₹24 |
 

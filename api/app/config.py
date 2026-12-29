@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     comment_batch_credits: int = 1           # per batch of up to 20 new comments sorted and drafted
     comment_poll_minutes: int = 30
     channel_check_credits: int = 1
+    shorts_find_credits: int = 2
     youtube_action_units_per_day: int = 7000   # replies and holds cost 50 units each of the 10,000 daily quota shared by everyone
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""

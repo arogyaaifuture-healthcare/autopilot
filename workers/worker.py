@@ -17,11 +17,12 @@ from app.models import Job  # noqa: E402
 from app.services import keys  # noqa: E402
 from app.services.llm import LLMError  # noqa: E402
 from app.services.tts import TTSError  # noqa: E402
-from app.services import autopilot, channel_check, channels, comments, email_assistant  # noqa: E402
+from app.services import autopilot, channels, comments, email_assistant, manager  # noqa: E402
 from app.services.pipeline import HANDLERS  # noqa: E402
 
 HANDLERS["autopilot_run"] = autopilot.run_autopilot
-HANDLERS["channel_check"] = channel_check.run_check
+HANDLERS["channel_check"] = manager.run_report
+HANDLERS["find_shorts"] = manager.find_shorts
 from app.services.pure_instagram import IGError  # noqa: E402
 from app.services.youtube import YouTubeError  # noqa: E402
 
@@ -62,7 +63,7 @@ async def schedulers():
     """Autopilot starts and inbox polling. Safe to run in every worker: row locks make each due item run exactly once."""
     from app.config import settings
     while True:
-        for name, fn in (("autopilot", autopilot.tick), ("email", email_assistant.tick), ("comments", comments.tick)):
+        for name, fn in (("autopilot", autopilot.tick), ("email", email_assistant.tick), ("comments", comments.tick), ("manage", manager.tick)):
             try:
                 async with SessionLocal() as sdb:
                     await fn(sdb)
@@ -93,7 +94,7 @@ async def main():
                 await db.commit()
             except Exception as e:
                 await db.rollback()
-                safe = isinstance(e, (YouTubeError, LLMError, ValueError, IGError, TTSError))
+                safe = isinstance(e, (YouTubeError, LLMError, ValueError, IGError, TTSError, manager.ManageError))
                 job = await db.get(Job, jid)
                 if not job:       # the account was deleted while this ran: remove what was just made
                     shutil.rmtree(Path(settings.media_dir) / uid, ignore_errors=True)
