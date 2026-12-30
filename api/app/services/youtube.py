@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+from zoneinfo import ZoneInfo
+
 import httpx
 
 from ..config import settings
@@ -127,3 +129,80 @@ async def most_popular(token: str, region: str, category: str | None, n: int = 2
         return []
     return [{"title": clean(v["snippet"]["title"], 120), "channel": clean(v["snippet"]["channelTitle"], 60),
              "views": int(v.get("statistics", {}).get("viewCount", 0)), "published": v["snippet"]["publishedAt"]} for v in r.json().get("items", [])]
+
+
+def quota_day() -> str:
+    return datetime.now(ZoneInfo("America/Los_Angeles")).date().isoformat()      # YouTube resets quota on Pacific time
+
+
+async def _json(c: httpx.AsyncClient, url: str, token: str, params: dict) -> dict:
+    r = await _get(c, url, token, params)
+    if r.status_code != 200:
+        raise YouTubeError(f"YouTube would not answer (error {r.status_code}).")
+    return r.json()
+
+
+async def recent_uploads(token: str, days: int) -> list[dict]:
+    """The signed-in channel's uploads from the last `days` days, newest first, with their current text."""
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    async with httpx.AsyncClient(timeout=30) as c:
+        ch = await _json(c, f"{API}/channels", token, {"part": "contentDetails", "mine": "true"})
+        if not ch.get("items"):
+            return []
+        items = await _json(c, f"{API}/playlistItems", token, {"part": "contentDetails", "maxResults": 25,
+                            "playlistId": ch["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]})
+        ids = [i["contentDetails"]["videoId"] for i in items.get("items", [])]
+        if not ids:
+            return []
+        rows = await _json(c, f"{API}/videos", token, {"part": "snippet", "id": ",".join(ids)})
+    out = [{"id": v["id"], **v["snippet"]} for v in rows.get("items", [])
+           if datetime.fromisoformat(v["snippet"]["publishedAt"].replace("Z", "+00:00")) >= since]
+    return sorted(out, key=lambda v: v["publishedAt"], reverse=True)
+
+
+async def video_snippet(token: str, video_id: str) -> dict | None:
+    async with httpx.AsyncClient(timeout=30) as c:
+        rows = await _json(c, f"{API}/videos", token, {"part": "snippet", "id": video_id})
+    return rows["items"][0]["snippet"] if rows.get("items") else None
+
+
+async def update_snippet(token: str, video_id: str, snippet: dict) -> None:
+    """videos.update replaces the whole snippet, so every writable field has to be sent back."""
+    keep = ("title", "description", "tags", "categoryId", "defaultLanguage", "defaultAudioLanguage")
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.put(f"{API}/videos", params={"part": "snippet"}, headers={"Authorization": f"Bearer {token}"},
+                        json={"id": video_id, "snippet": {k: snippet[k] for k in keep if k in snippet}})
+    if r.status_code != 200:
+        raise YouTubeError(f"YouTube refused the change (error {r.status_code}).")
+
+
+async def retention_curve(token: str, video_id: str) -> list[tuple[float, float]]:
+    """(% of the video, % still watching). Empty when Analytics has nothing for it."""
+    end = datetime.now(timezone.utc).date()
+    try:
+        async with httpx.AsyncClient(timeout=30) as c:
+            r = await _get(c, ANALYTICS, token, {"ids": "channel==MINE", "startDate": str(end - timedelta(days=365)), "endDate": str(end),
+                                                 "dimensions": "elapsedVideoTimeRatio", "metrics": "audienceWatchRatio", "filters": f"video=={video_id}"})
+        return [(float(x) * 100, float(y) * 100) for x, y in r.json().get("rows", [])] if r.status_code == 200 else []
+    except (httpx.HTTPError, ValueError, TypeError):
+        return []
+
+
+async def public_uploads(token: str, handles: list[str]) -> tuple[list[dict], list[str]]:
+    """Recent public uploads of other channels -> (videos, handles not found)."""
+    videos, missing = [], []
+    async with httpx.AsyncClient(timeout=30) as c:
+        for h in handles:
+            ch = await _json(c, f"{API}/channels", token, {"part": "snippet,contentDetails", "forHandle": h})
+            if not ch.get("items"):
+                missing.append(h)
+                continue
+            name = clean(ch["items"][0]["snippet"]["title"], 80)
+            items = await _json(c, f"{API}/playlistItems", token, {"part": "contentDetails", "maxResults": 30,
+                                "playlistId": ch["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]})
+            ids = [i["contentDetails"]["videoId"] for i in items.get("items", [])]
+            if ids:
+                rows = await _json(c, f"{API}/videos", token, {"part": "snippet,statistics", "id": ",".join(ids)})
+                videos += [{"channel": name, "title": clean(v["snippet"]["title"], 150), "views": int(v.get("statistics", {}).get("viewCount", 0)),
+                            "url": f"https://www.youtube.com/watch?v={v['id']}"} for v in rows.get("items", [])]
+    return videos, missing

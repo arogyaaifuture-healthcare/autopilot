@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from .. import credits
 from ..config import settings
-from ..models import Script, Topic, Video
+from ..models import ChannelAssistant, Script, Topic, Video
 from . import channels, llm, pure_quality as Q, pure_seo as S, thumbnail as T
 from .pure import LANG_NAMES
 from .sources import generate_image
@@ -28,6 +28,7 @@ async def build_seo(db, job) -> dict:
     prof = await channels.load_profile(db, job.user_id)
     insight = (prof.data.get("insight") if prof else {}) or {}
     lang = LANG_NAMES.get(v.language, v.language)
+    helper = await db.get(ChannelAssistant, (job.user_id, prof.channel_id)) if prof else None
     outline = [{"section": s.get("section"), "start": s.get("start")} for s in (v.meta or {}).get("scenes", [])][:60]
     trend = {"why_now": (topic.data if topic else {}).get("why_now"), "trending_titles": (topic.data if topic else {}).get("trend_refs")}
     best = [t.get("title") for t in ((prof.data.get("metrics") or {}).get("top_videos") or [])[:5]] if prof else []
@@ -44,6 +45,7 @@ Sections: {outline}
 Opening narration: {sample}
 Trending signals behind this topic: {trend}
 Channel's own best-performing titles: {best}
+Owner's voice notes (wording to follow, claims never to make): {(helper.voice if helper else '')[:1500]}
 </data>
 Return JSON: {{"titles":[{{"text" (max 70 chars),"angle" (why it works, 1 short sentence in English)}} x5],
 "description_body" (3 short paragraphs: what the viewer gets, key points as plain sentences, a gentle call to action; max 1200 chars; no timestamps, no links),

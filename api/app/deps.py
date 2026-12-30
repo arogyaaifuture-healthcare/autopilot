@@ -10,13 +10,18 @@ from .security import read_token
 _redis = aioredis.from_url(settings.redis_url, decode_responses=True)
 
 
+async def session_user(db: AsyncSession, token: str | None) -> User | None:
+    d = read_token(token) if token else None
+    user = await db.get(User, d[0]) if d else None
+    return user if user and (user.session_version or 0) == d[1] else None
+
+
 async def current_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
     token = request.cookies.get("session")
     auth = request.headers.get("authorization", "")
     if not token and auth.lower().startswith("bearer "):
         token = auth[7:]
-    uid = read_token(token) if token else None
-    user = await db.get(User, uid) if uid else None
+    user = await session_user(db, token)
     if not user:
         raise HTTPException(401, "Not signed in")
     return user

@@ -1,4 +1,5 @@
 """Keeps a shared provider allowance from turning into a surprise bill."""
+import hashlib
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -6,6 +7,10 @@ from sqlalchemy.dialects.postgresql import insert
 
 from ..db import SessionLocal
 from ..models import Usage
+
+
+def fingerprint(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:32]
 
 
 def _month() -> str:
@@ -18,6 +23,12 @@ async def has_room(db, key: str, amount: int, limit: int) -> bool:
         return True
     used = await db.scalar(select(Usage.amount).where(Usage.key == key, Usage.month == _month()))
     return (used or 0) + amount <= limit
+
+
+async def first_time(db, key: str) -> bool:
+    """True only the first time ever this key is seen. Runs in the caller's transaction."""
+    q = insert(Usage).values(key=key, month="once", amount=1).on_conflict_do_nothing().returning(Usage.amount)
+    return (await db.execute(q)).first() is not None
 
 
 async def take(key: str, amount: int, limit: int) -> bool:

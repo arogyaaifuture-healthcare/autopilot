@@ -8,7 +8,7 @@ const PRESETS: Record<string, any> = {
   Outlook: { imap_host: "outlook.office365.com", imap_port: 993, smtp_host: "smtp.office365.com", smtp_port: 587 },
   Zoho: { imap_host: "imap.zoho.com", imap_port: 993, smtp_host: "smtp.zoho.com", smtp_port: 587 },
 };
-const BLANK = { name: "Inbox assistant", ...PRESETS.Gmail, username: "", password: "", instructions: "", signature: "", mode: "draft", poll_minutes: 5, max_per_day: 30, enabled: false };
+const BLANK = { name: "Inbox assistant", ...PRESETS.Gmail, username: "", password: "", instructions: "", signature: "", mode: "approve", poll_minutes: 5, max_per_day: 30, enabled: false };
 
 function Box({ initial, onSaved }: { initial: any; onSaved: () => void }) {
   const [a, setA] = useState<any>({ ...initial, password: "" });
@@ -27,7 +27,7 @@ function Box({ initial, onSaved }: { initial: any; onSaved: () => void }) {
   }
   return (
     <section className="card">
-      <div className="row"><div><h2>{a.id ? a.name : "Connect a mailbox"}</h2><p className="hint">The assistant reads new mail, writes a reply in the sender's language using your instructions, and either emails you the draft or sends it.</p></div>
+      <div className="row"><div><h2>{a.id ? a.name : "Connect a mailbox"}</h2><p className="hint">The assistant reads new mail, writes a reply in the sender's language using your instructions, and asks you here, emails you the draft, or sends it.</p></div>
         {a.id && <span className={`chip ${a.enabled ? "free" : "paid"}`}>{a.enabled ? "ON" : "OFF"}</span>}</div>
       <div className="stack">
         {!a.id && <div className="steps">{Object.keys(PRESETS).map((k) => <button key={k} className="pill" style={{ cursor: "pointer", color: "var(--ink)" }} onClick={() => setA({ ...a, ...PRESETS[k] })}>{k}</button>)}</div>}
@@ -38,7 +38,7 @@ function Box({ initial, onSaved }: { initial: any; onSaved: () => void }) {
         <p className="trust" style={{ textAlign: "left", margin: 0 }}>Use an <b>app password</b>, not your normal password (Gmail: Google Account → Security → App passwords). It is stored encrypted.</p>
         <label>What should the assistant do? (tone, rules, facts it may use)<textarea style={{ minHeight: 140 }} value={a.instructions} onChange={(e) => set("instructions", e.target.value)} placeholder={"Example: I'm Priya, a tech creator. Be warm and brief. For sponsorship requests say I'm open and ask for budget and deliverables. Never promise dates or prices."} /></label>
         <label>Signature<input value={a.signature} onChange={(e) => set("signature", e.target.value)} placeholder="Priya" /></label>
-        <div className="seg" style={{ gridTemplateColumns: "1fr 1fr" }}><button aria-pressed={a.mode === "draft"} onClick={() => set("mode", "draft")}>✉ Draft for my approval</button><button aria-pressed={a.mode === "send"} onClick={() => set("mode", "send")}>⚡ Send automatically</button></div>
+        <div className="seg" style={{ gridTemplateColumns: "1fr 1fr 1fr" }}><button aria-pressed={a.mode === "approve"} onClick={() => set("mode", "approve")}>✋ Ask me here</button><button aria-pressed={a.mode === "draft"} onClick={() => set("mode", "draft")}>✉ Email me the draft</button><button aria-pressed={a.mode === "send"} onClick={() => set("mode", "send")}>⚡ Send automatically</button></div>
         <div className="grid2"><label>Check every {a.poll_minutes} min<input type="range" min={1} max={60} value={a.poll_minutes} onChange={(e) => set("poll_minutes", +e.target.value)} /></label>
           <label>Max replies per day<input type="number" min={1} max={200} value={a.max_per_day} onChange={(e) => set("max_per_day", +e.target.value)} /></label></div>
         <p className="trust" style={{ textAlign: "left", margin: 0 }}>Never answers automated mail, newsletters or no-reply senders, never replies twice to the same person in a day, and never touches mail that arrived before you switched it on. Each AI reply costs 1 credit.</p>

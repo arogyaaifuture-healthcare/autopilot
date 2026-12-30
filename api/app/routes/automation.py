@@ -200,8 +200,8 @@ async def list_email(user: User = Depends(rate_limit), db: AsyncSession = Depend
 
 
 async def _save_email(a: EmailAutomation, body: EmailIn, user: User, db: AsyncSession):
-    if body.mode not in ("draft", "send"):
-        raise HTTPException(400, "Mode must be draft or send")
+    if body.mode not in ("draft", "approve", "send"):
+        raise HTTPException(400, "Mode must be draft, approve or send")
     if not a.id and not body.password:
         raise HTTPException(400, "Enter the mailbox password (use an app password)")
     pw = body.password
