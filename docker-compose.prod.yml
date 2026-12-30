@@ -51,7 +51,7 @@ services:
     logging: *logging
     restart: unless-stopped
     ports: !reset []
-    build: { context: web, args: { NEXT_PUBLIC_API_URL: "https://api.${DOMAIN}", NEXT_PUBLIC_APP_NAME: "${APP_NAME:-KathaPilot}" } }
+    build: { context: web, args: { NEXT_PUBLIC_API_URL: "https://api.${DOMAIN}", NEXT_PUBLIC_APP_NAME: "${APP_NAME:-VidSarathi}" } }
   db:
     logging: *logging
     restart: unless-stopped

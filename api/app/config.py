@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    mail_from: str = "KathaPilot <no-reply@localhost>"   # set MAIL_FROM to your own name and domain
+    mail_from: str = "VidSarathi <no-reply@localhost>"   # set MAIL_FROM to your own name and domain
     eleven_api_key: str = Field(default="", validation_alias=AliasChoices("ELEVENLABS_API_KEY", "ELEVEN_API_KEY"))
     eleven_model_id: str = "eleven_v3"   # Bengali and Punjabi are listed for eleven_v3 only (not multilingual_v2)
     eleven_default_voice_id: str = ""
@@ -79,7 +79,7 @@ class Settings(BaseSettings):
     # Google Cloud Text-to-Speech: all 10 languages, large monthly free allowance
     google_tts_api_key: str = ""
     google_tts_monthly_chars: int = 3_500_000   # our own stop, below Google's free WaveNet allowance; 0 = no limit
-    app_name: str = "KathaPilot"
+    app_name: str = "VidSarathi"
 
 
 settings = Settings()
