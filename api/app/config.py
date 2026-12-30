@@ -80,6 +80,12 @@ class Settings(BaseSettings):
     google_tts_api_key: str = ""
     google_tts_monthly_chars: int = 3_500_000   # our own stop, below Google's free WaveNet allowance; 0 = no limit
     app_name: str = "VidSarathi"
+    # Running the service
+    video_keep_days: int = 30            # video files older than this are deleted to save disk; 0 = keep forever
+    admin_emails: str = ""               # comma separated; these accounts (email confirmed) get the /admin page
+    alert_email: str = ""                # where server alerts go; empty = the admin emails
+    disk_alert_percent: int = 85
+    youtube_audit_passed: bool = False   # set true once Google approves the API audit; until then uploads are locked private
 
 
 settings = Settings()

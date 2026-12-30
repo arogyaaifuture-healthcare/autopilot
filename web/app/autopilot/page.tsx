@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { API, api } from "../api";
+import UploadNotice from "../UploadNotice";
 import type { Channel } from "../ChannelPicker";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -96,6 +97,7 @@ export default function Autopilot() {
   return (
     <div className="dash">
       <div className="row"><div className="brand"><span className="logo" />Autopilot</div><a className="btn mini" style={{ width: "auto" }} href="/studio">← Studio</a></div>
+      <UploadNotice />
       {plans.map((p) => <Editor key={p.id + (p.enabled ? "1" : "0")} initial={p} onSaved={load} />)}
       {plans.length < 3 && <Editor key={`new${plans.length}`} initial={{ ...BLANK, name: plans.length ? `Plan ${plans.length + 1}` : BLANK.name }} onSaved={load} />}
     </div>

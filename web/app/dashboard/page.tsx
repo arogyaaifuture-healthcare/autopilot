@@ -6,7 +6,7 @@ import { APP_NAME } from "../brand";
 
 type Item = { step: string; provider: string; paid: boolean; credits: number; note: string; verified: boolean };
 type Plan = { total_credits: number; items: Item[]; disclaimer: string };
-type Me = { name: string; email: string | null; credits: number; connected: { provider: string; name: string }[] };
+type Me = { name: string; email: string | null; credits: number; is_admin?: boolean; connected: { provider: string; name: string }[] };
 const LANGS: [string, string][] = [["en", "English"], ["hi", "हिन्दी"], ["bn", "বাংলা"], ["pa", "ਪੰਜਾਬੀ"], ["ta", "தமிழ்"], ["te", "తెలుగు"], ["mr", "मराठी"], ["gu", "ગુજરાતી"], ["kn", "ಕನ್ನಡ"], ["ml", "മലയാളം"]];
 
 export default function Dashboard() {
@@ -28,6 +28,7 @@ export default function Dashboard() {
     <div className="dash">
       <div className="row"><div className="brand"><span className="logo" />{APP_NAME}</div>
         <a className="btn primary mini" href="/studio">Open Studio →</a>
+        {me.is_admin && <a className="btn mini" href="/admin">Admin</a>}
         <div className="credit">Hi {me.name || me.email || "creator"} · <b>{me.credits}</b> credits <button className="btn mini" style={{ width: "auto", marginLeft: 8 }} onClick={signOut}>Sign out</button></div></div>
       <section className="card">
         <h2>New video</h2><p className="hint">See exactly what each step costs before anything runs.</p>

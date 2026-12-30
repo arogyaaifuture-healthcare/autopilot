@@ -9,6 +9,7 @@ from ..db import get_db
 from ..deps import current_user, rate_limit
 from ..models import Job, OAuthAccount, User
 from ..providers import registry
+from .admin import is_admin
 
 router = APIRouter(tags=["core"])
 LANGS = {"en", "hi", "bn", "pa", "ta", "te", "mr", "gu", "kn", "ml"}
@@ -37,7 +38,8 @@ async def me(user: User = Depends(current_user), db: AsyncSession = Depends(get_
     accts = (await db.scalars(select(OAuthAccount).where(OAuthAccount.user_id == user.id))).all()
     return {"id": user.id, "name": user.name, "email": user.email, "email_verified": user.email_verified,
             "connected": [{"id": a.id, "provider": a.provider, "name": a.channel_title or a.display_name} for a in accts],
-            "credits": await credits.balance(db, user.id)}
+            "credits": await credits.balance(db, user.id), "is_admin": is_admin(user),
+            "uploads_locked_private": not settings.youtube_audit_passed, "video_keep_days": settings.video_keep_days}
 
 
 @router.post("/cost-preview")

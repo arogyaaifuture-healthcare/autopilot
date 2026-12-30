@@ -240,7 +240,9 @@ def _vdict(v: Video) -> dict:
             "duration": v.duration, "size_bytes": v.size_bytes, "attributions": v.attributions, "created_at": v.created_at,
             "by_source": (v.meta or {}).get("by_source", {}), "ai_images": (v.meta or {}).get("ai_images", 0),
             "ai_clips": (v.meta or {}).get("ai_clips", 0), "style": (v.meta or {}).get("style"), "instagram": v.ig,
-            "seo": v.seo, "thumbnails": v.thumbnails or [], "youtube": v.youtube}
+            "seo": v.seo, "thumbnails": v.thumbnails or [], "youtube": v.youtube,
+            "files_removed": bool((v.meta or {}).get("files_removed")),
+            "expires_at": v.created_at + timedelta(days=settings.video_keep_days) if settings.video_keep_days > 0 else None}
 
 
 @router.get("/videos")
@@ -294,6 +296,11 @@ async def delete_video(vid: str, user: User = Depends(rate_limit), db: AsyncSess
 
 
 # ---------------- Phase 4: SEO, thumbnails, publish ----------------
+def _need_file(v: Video) -> None:
+    if (v.meta or {}).get("files_removed"):
+        raise HTTPException(410, "This video's file was deleted to free space. Make the video again.")
+
+
 async def _owned_video(vid: str, user: User, db: AsyncSession) -> Video:
     v = await db.get(Video, vid)
     if not v or v.user_id != user.id:
@@ -315,6 +322,7 @@ class ThumbIn(BaseModel):
 @router.post("/videos/{vid}/thumbnails")
 async def make_thumbs(vid: str, body: ThumbIn, user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
     v = await _owned_video(vid, user, db)
+    _need_file(v)
     if v.fmt != "landscape":
         raise HTTPException(400, "Custom thumbnails are for 16:9 videos. Shorts and Reels use a frame from the video.")
     if body.ai and not settings.openai_api_key:
@@ -357,6 +365,7 @@ class UploadIn(BaseModel):
 @router.post("/videos/{vid}/upload")
 async def upload(vid: str, body: UploadIn, user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
     v = await _owned_video(vid, user, db)
+    _need_file(v)
     a = await _yt_account(user, db, (v.meta or {}).get("channel_id"))
     if not a or "youtube.upload" not in (a.scopes or ""):
         raise HTTPException(409, "Allow uploads first")
@@ -385,6 +394,7 @@ async def instagram_status(user: User = Depends(rate_limit), db: AsyncSession = 
 @router.post("/videos/{vid}/instagram")
 async def publish_instagram_reel(vid: str, body: IGIn, user: User = Depends(rate_limit), db: AsyncSession = Depends(get_db)):
     v = await _owned_video(vid, user, db)
+    _need_file(v)
     if v.fmt != "portrait":
         raise HTTPException(400, "Instagram Reels need a vertical 9:16 video. Make this video in the Shorts / Reels format.")
     a = await db.scalar(select(OAuthAccount).where(OAuthAccount.user_id == user.id, OAuthAccount.provider == "instagram"))

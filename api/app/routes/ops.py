@@ -32,6 +32,18 @@ async def health():
     return {"ok": True}
 
 
+@router.get("/health/worker")
+async def worker_health():
+    """For the outside uptime check: a dead worker cannot report itself."""
+    try:
+        alive = await _redis.get("worker:alive")
+    except Exception:
+        alive = None
+    if not alive:
+        raise HTTPException(503, "no worker is running")
+    return {"ok": True}
+
+
 @router.get("/ready")
 async def ready(db: AsyncSession = Depends(get_db)):
     try:

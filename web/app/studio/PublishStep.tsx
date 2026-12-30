@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { API, api, pollJob } from "../api";
+import UploadNotice from "../UploadNotice";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const CATEGORIES: [string, string][] = [["27", "Education"], ["28", "Science & Technology"], ["24", "Entertainment"], ["22", "People & Blogs"], ["26", "How-to & Style"], ["25", "News & Politics"]];
@@ -67,6 +68,8 @@ export default function PublishStep({ onChanged }: { onChanged: () => void }) {
       {videos.length > 1 && <label>Video<select value={vid} onChange={(e) => setVid(e.target.value)}>{videos.map((v) => <option key={v.id} value={v.id}>{v.title} · {Math.round(v.duration)}s</option>)}</select></label>}
       {busy && <div className="card"><b>{busy}…</b><div className="progress"><i className="shimmer" style={{ width: `${Math.max(prog, 8)}%` }} /></div></div>}
       {err && <div className="err" role="alert">{err}</div>}
+      <UploadNotice />
+      {cur?.files_removed && <div className="err">This video&apos;s file was deleted to free space, so it can&apos;t be published again. Make the video again if you need it.</div>}
 
       <section className="card">
         <div className="row"><div><h2>1 · Title, description &amp; tags</h2><p className="hint">Written in the video's language. Chapters and credits are added for you.</p></div>
@@ -108,7 +111,7 @@ export default function PublishStep({ onChanged }: { onChanged: () => void }) {
           {!confirm ? <button className="btn primary" disabled={!!busy || !title} onClick={() => setConfirm(true)}>Review &amp; publish</button>
             : <div className="err" style={{ borderColor: "var(--accent2)", background: "rgba(124,92,255,.12)", color: "#e6defc" }}><b>Upload “{title}” as {when ? "scheduled" : privacy}?</b> Nothing is posted until you confirm.
               <div className="row" style={{ marginTop: 10 }}><button className="btn mini" style={{ width: "auto" }} onClick={() => setConfirm(false)}>Go back</button><button className="btn primary mini" style={{ width: "auto" }} disabled={!!busy} onClick={publish}>Yes, upload now</button></div></div>}
-          <p className="trust" style={{ textAlign: "left" }}>Depending on your Google API project's verification status, YouTube may keep uploads private. Check this in Google Cloud. Custom thumbnails may need a verified YouTube channel.</p>
+          <p className="trust" style={{ textAlign: "left" }}>Custom thumbnails may need a verified YouTube channel.</p>
         </div>}
       </section>
 

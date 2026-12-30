@@ -10,7 +10,21 @@ The backend cannot run on Cloudflare: it renders video with FFmpeg and needs Pos
 ## 1. Buy the domain and the server
 1. Buy `vidsarathi.com`. Buying it in Cloudflare (**Domain Registration**) saves a step. Bought elsewhere: add the site in Cloudflare and
    change the nameservers at your registrar to the two Cloudflare shows. Also consider `vidsarthi.com`, a likely misspelling.
-2. Rent an Ubuntu LTS server: start with 4 vCPU, 8 GB RAM, 100 GB disk (Mumbai or Bangalore for Indian users). Note its IP address.
+2. Get an Ubuntu LTS server and note its IP address. To start free, see below. A good paid size is 4 vCPU, 8 GB RAM, 100 GB disk
+   (Mumbai or Bangalore for Indian users).
+
+### Free server: Oracle Cloud Always Free
+- Sign up at Oracle Cloud (a card is needed). Choose **Mumbai** or **Hyderabad** as the home region: it is hard to change later.
+- Create an instance: image **Ubuntu**, shape **VM.Standard.A1.Flex** (ARM) with 2 OCPUs and 12 GB memory, boot volume 100 GB.
+  These fit the free limits. "Out of capacity" is common; try again later or in another availability domain.
+- Give it a public IP, then open **TCP 80 and 443** in the network's security list (or security group) in Oracle's console.
+- Oracle's Ubuntu image also has its own firewall rules. On the server, use these **instead of** the `ufw` line in step 4:
+  ```bash
+  sudo iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
+  sudo netfilter-persistent save
+  ```
+- Oracle may reclaim a free server that stays mostly idle for 7 days, so keep the nightly backup on another machine.
+- Videos render slowly on 2 CPUs. When that hurts, move to a paid server: restore the backup there and change the `api` DNS record.
 
 ## 2. DNS in Cloudflare
 - Add an **A** record: name `api`, value the server's IP, proxy status **DNS only** (grey cloud). With the orange cloud the server sees
@@ -51,6 +65,8 @@ APP_NAME=VidSarathi
 POSTGRES_PASSWORD=<long, letters and digits only>
 DEV_AUTO_VERIFY=false
 MAIL_FROM=VidSarathi <no-reply@vidsarathi.com>
+ADMIN_EMAILS=you@example.com
+YOUTUBE_AUDIT_PASSED=false
 ```
 plus your keys: `SMTP_*`, `ANTHROPIC_API_KEY`, `PEXELS_API_KEY`, `PIXABAY_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
 `GOOGLE_TTS_API_KEY`, `RAZORPAY_*`, `PAYPAL_*`. Then:
@@ -83,7 +99,20 @@ Details are in `DEPLOY.md` section 4. The addresses to enter:
 | Razorpay webhook (`order.paid`) | `https://api.vidsarathi.com/billing/webhook/razorpay` |
 | PayPal webhook | `https://api.vidsarathi.com/billing/webhook/paypal` |
 
-## 7. Before inviting users
-1. Fill the bracketed parts in `web/app/privacy/page.tsx` and `web/app/terms/page.tsx` (business name, address, contact email, date,
-   providers, backup period, refund policy, governing law). Google and the payment companies read these pages.
+## 7. Running it day to day
+- **Admin page:** `https://vidsarathi.com/admin` shows users, payments, failed jobs and disk use, and adds or removes credits. Sign up
+  with an address from `ADMIN_EMAILS` and confirm it by email.
+- **Alert emails** (needs `SMTP_*`): disk 85% full, 3 or more failed videos or uploads in an hour, or a job waiting over an hour. Each is
+  repeated at most every 6 hours. Set `ALERT_EMAIL` to send them elsewhere.
+- **Site down:** GitHub > Settings > Secrets and variables > Actions > **Variables**: add `UPTIME_CHECK` = `on` once the site is live.
+  GitHub checks the site every 15 minutes or so and emails you when a check fails. Keep Actions failure emails switched on in your
+  GitHub notification settings. GitHub switches scheduled checks off after 60 days without any change to a public repository.
+- **Old videos:** video files are deleted after `VIDEO_KEEP_DAYS` (30) days; titles and YouTube links are kept. `0` keeps everything.
+- **YouTube audit:** until Google approves your API project, uploads are locked as private. Apply early with the
+  [audit form](https://support.google.com/youtube/contact/yt_api_form). After approval set `YOUTUBE_AUDIT_PASSED=true` and run
+  `./deploy/backend.sh`; the notice in the app disappears.
+
+## 8. Before inviting users
+1. Fill in `web/app/legal.ts` (business name, address, contact email, date, providers, backup period, refund policy, governing law).
+   Google and the payment companies read the privacy and terms pages.
 2. Do the trial run in `DEPLOY.md` section 6 with your own accounts.

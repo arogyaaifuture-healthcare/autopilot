@@ -1,0 +1,22 @@
+# Checks from outside that the live site answers. A failed run makes GitHub email you.
+# Off until the site is live: Settings > Secrets and variables > Actions > Variables: UPTIME_CHECK = on
+name: uptime
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+jobs:
+  check:
+    if: vars.UPTIME_CHECK == 'on'
+    runs-on: ubuntu-latest
+    env:
+      SITE: ${{ vars.SITE_DOMAIN || 'vidsarathi.com' }}
+    steps:
+      - name: website
+        run: curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 20 -o /dev/null "https://$SITE/"
+      - name: API, database and Redis
+        if: always()
+        run: curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 20 "https://api.$SITE/ready"
+      - name: video worker
+        if: always()
+        run: curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 20 "https://api.$SITE/health/worker"

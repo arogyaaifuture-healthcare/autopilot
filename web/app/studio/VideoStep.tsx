@@ -86,12 +86,15 @@ export default function VideoStep({ scripts, onChanged, onNext }: { scripts: Scr
 
       {cur && <div style={{ marginTop: 22 }}>
         <h2 style={{ fontSize: 18 }}>{cur.title}</h2>
+        {cur.files_removed ? <div className="err">This video&apos;s file was deleted to free space. Its title and YouTube link are kept.</div> : <>
         <video key={cur.id} controls playsInline crossOrigin="use-credentials" poster={`${API}/studio/videos/${cur.id}/poster`} src={`${API}/studio/videos/${cur.id}/file`}
           style={{ width: "100%", maxHeight: 520, borderRadius: 14, background: "#000", marginTop: 8 }} />
         <div className="row" style={{ marginTop: 10 }}>
           <span className="credit">{cur.by_source && Object.keys(cur.by_source).length ? Object.entries(cur.by_source).map(([k, n]) => `${n}× ${k.replace(/_/g, " ")}`).join(", ") + " · " : ""}{Math.round(cur.duration)}s · {cur.format === "portrait" ? "9:16" : "16:9"} · {cur.resolution}p · {(cur.size_bytes / 1048576).toFixed(1)} MB</span>
           <span><a className="btn mini" style={{ width: "auto", display: "inline-flex" }} href={`${API}/studio/videos/${cur.id}/file`} download>Download MP4</a>{" "}
             <a className="btn mini" style={{ width: "auto", display: "inline-flex" }} href={`${API}/studio/videos/${cur.id}/captions`} download>Captions .srt</a></span></div>
+        {cur.expires_at && <p className="trust">Kept until {new Date(cur.expires_at).toLocaleDateString()}. Download it if you want to keep it.</p>}
+        </>}
         {cur.attributions?.length > 0 && <p className="trust">Stock footage from {[...new Set(cur.attributions.map((a: any) => a.source || "Pexels"))].join(" and ")}: {cur.attributions.slice(0, 8).map((a: any, i: number) => <span key={i}><a style={{ color: "var(--mute)" }} href={a.author_url || a.url} target="_blank" rel="noreferrer">{a.author || "video"}</a>{i < Math.min(cur.attributions.length, 8) - 1 ? ", " : ""}</span>)}</p>}
         <button className="btn primary" style={{ marginTop: 12 }} onClick={onNext}>Next: title, thumbnail &amp; publish →</button>
         <p className="trust">If your voice or visuals look realistic and are AI-generated, label the video as altered/synthetic when you upload it to YouTube.</p>
