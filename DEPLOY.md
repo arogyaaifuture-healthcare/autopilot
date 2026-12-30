@@ -1,5 +1,8 @@
 # Going live
 
+**Website on Cloudflare and backend on your own server (vidsarathi.com)? Follow `DEPLOY_CLOUDFLARE.md`.** This file has the details
+of the approvals, and the setup where one server runs everything.
+
 ## Order of work
 | When | Do |
 |---|---|
