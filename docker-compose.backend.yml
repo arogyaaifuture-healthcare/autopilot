@@ -1,0 +1,8 @@
+# For a server that runs only the backend, with the website on Cloudflare (DEPLOY_CLOUDFLARE.md). Used on top of the other two:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.backend.yml up -d --build
+services:
+  web:
+    profiles: ["selfhosted-web"]      # not started here
+  caddy:
+    depends_on: !override [api]
+    volumes: ["./deploy/Caddyfile.api:/etc/caddy/Caddyfile:ro"]     # same target path, so it replaces the two-site file

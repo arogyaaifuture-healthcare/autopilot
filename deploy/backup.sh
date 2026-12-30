@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Nightly backup of the database, uploaded media and .env (holds FERNET_KEY: without it stored tokens cannot be read).
-# Run from cron:  15 3 * * * cd /opt/creatorflow && ./deploy/backup.sh >> /var/log/creatorflow-backup.log 2>&1
+# Run from cron:  15 3 * * * cd /opt/vidsarathi && ./deploy/backup.sh >> /var/log/vidsarathi-backup.log 2>&1
 # Copy the backup folder to another machine or bucket: a backup on the same disk does not survive losing the server.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
-dest="${BACKUP_DIR:-/var/backups/creatorflow}"
+dest="${BACKUP_DIR:-/var/backups/vidsarathi}"
 stamp="$(date +%F-%H%M)"
 mkdir -p "$dest"
 compose=(docker compose -f docker-compose.yml -f docker-compose.prod.yml)
