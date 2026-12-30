@@ -41,12 +41,17 @@ jobs:
         run: |
           cd web
           STATIC_EXPORT=1 NEXT_PUBLIC_API_URL=https://api.vidsarathi.com npm run build
-          for p in index privacy terms verify reset manage tools studio; do test -f out/$p.html; done
+          for p in index privacy terms verify reset manage tools studio admin; do test -f out/$p.html; done
           test -f out/_headers
           npx --yes wrangler@4.174.0 deploy --dry-run
   stack:
     # builds the production images and boots the whole stack, HTTPS included (Caddy's local certificate)
-    runs-on: ubuntu-latest
+    # on both kinds of server: ordinary (x86) and ARM (Oracle's free servers)
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - name: settings
@@ -78,6 +83,10 @@ jobs:
           $c up -d --build
           for i in $(seq 1 60); do curl -ksf --resolve api.localhost:443:127.0.0.1 https://api.localhost/health && break; sleep 5; done
           curl -ksf --resolve api.localhost:443:127.0.0.1 https://api.localhost/health
+          for i in $(seq 1 30); do curl -ksf --resolve api.localhost:443:127.0.0.1 https://api.localhost/health/worker && break; sleep 3; done
+          curl -ksf --resolve api.localhost:443:127.0.0.1 https://api.localhost/health/worker
+      - name: a video renders on this processor
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.backend.yml exec -T worker ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc=d=1 -c:v libx264 -f null -
       - name: logs
         if: failure()
         run: docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --tail=80

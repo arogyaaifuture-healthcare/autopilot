@@ -30,6 +30,7 @@ input,select{width:100%;padding:13px 14px;border-radius:12px;border:1px solid va
 .err{background:rgba(255,61,113,.12);border:1px solid rgba(255,61,113,.4);color:#ffc2d1;border-radius:12px;padding:11px 13px;font-size:14px}
 .trust{margin-top:16px;font-size:12.5px;color:var(--mute);line-height:1.5;text-align:center}
 .dash{width:100%;max-width:880px;display:grid;gap:20px}.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.trust a{color:var(--mute)}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.seg button{padding:12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);cursor:pointer;font-weight:600}.seg button[aria-pressed=true]{border-color:var(--accent2);background:rgba(124,92,255,.22)}
 .line{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid var(--line);font-size:14.5px}.line small{display:block;color:var(--mute);margin-top:2px}
 .chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;letter-spacing:.3px}.chip.free{background:rgba(46,230,166,.15);color:var(--ok)}.chip.paid{background:rgba(255,184,77,.16);color:var(--warn)}

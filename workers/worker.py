@@ -17,7 +17,7 @@ from app.models import Job  # noqa: E402
 from app.services import keys  # noqa: E402
 from app.services.llm import LLMError  # noqa: E402
 from app.services.tts import TTSError  # noqa: E402
-from app.services import autopilot, channels, comments, email_assistant, manager  # noqa: E402
+from app.services import autopilot, channels, comments, email_assistant, manager, upkeep  # noqa: E402
 from app.services.pipeline import HANDLERS  # noqa: E402
 
 HANDLERS["autopilot_run"] = autopilot.run_autopilot
@@ -63,7 +63,7 @@ async def schedulers():
     """Autopilot starts and inbox polling. Safe to run in every worker: row locks make each due item run exactly once."""
     from app.config import settings
     while True:
-        for name, fn in (("autopilot", autopilot.tick), ("email", email_assistant.tick), ("comments", comments.tick), ("manage", manager.tick)):
+        for name, fn in (("autopilot", autopilot.tick), ("email", email_assistant.tick), ("comments", comments.tick), ("manage", manager.tick), ("upkeep", upkeep.tick)):
             try:
                 async with SessionLocal() as sdb:
                     await fn(sdb)
@@ -72,10 +72,21 @@ async def schedulers():
         await asyncio.sleep(settings.autopilot_tick_seconds)
 
 
+async def heartbeat():
+    from app.deps import _redis
+    while True:
+        try:
+            await _redis.set("worker:alive", "1", ex=180)
+        except Exception:
+            logging.getLogger("worker").warning("Redis is not answering")
+        await asyncio.sleep(30)
+
+
 async def main():
     from app.config import settings
     logging.getLogger("httpx").setLevel(logging.WARNING)     # request URLs can contain tokens
-    asyncio.create_task(schedulers())
+    beat = asyncio.create_task(heartbeat())  # noqa: F841  (kept so it is not garbage collected)
+    ticks = asyncio.create_task(schedulers())  # noqa: F841
     last_reap = 0.0
     while True:
         if time.monotonic() - last_reap > 60:

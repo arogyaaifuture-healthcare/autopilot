@@ -106,7 +106,7 @@ asyncio.run(main())"
 It refuses if the credits are already spent.
 
 ## 5. Legal and prices
-- `/privacy` and `/terms` are drafts. Fill the bracketed parts and have them checked before launch.
+- `/privacy` and `/terms` are drafts. Fill in `web/app/legal.ts` and have the pages checked before launch.
 - Pack prices are in `api/app/routes/billing.py`; the reasoning is in `PRICING.md`. After the trial run, compare it with your real bills.
 
 ## 6. Trial run before real users

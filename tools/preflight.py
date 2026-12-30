@@ -33,10 +33,13 @@ if env.get("PAYPAL_ENV") == "sandbox":
     warnings.append("PayPal is in sandbox mode")
 if not env.get("INSTAGRAM_APP_ID"):
     warnings.append("Instagram is off (INSTAGRAM_APP_ID empty)")
-for page in ("privacy", "terms"):
-    f = path.parent / "web" / "app" / page / "page.tsx"
-    if f.is_file() and "[" in f.read_text().split("return (", 1)[-1].replace("[state", "[State"):
-        warnings.append(f"web/app/{page}/page.tsx still has [placeholders]")
+legal = path.parent / "web" / "app" / "legal.ts"
+if legal.is_file() and '"[' in legal.read_text():
+    warnings.append("web/app/legal.ts still has [placeholders] (privacy and terms pages)")
+if not env.get("ADMIN_EMAILS"):
+    warnings.append("ADMIN_EMAILS is empty: no admin page and no alert emails")
+if env.get("YOUTUBE_AUDIT_PASSED", "").lower() != "true":
+    warnings.append("YOUTUBE_AUDIT_PASSED is not true: users are told that uploads stay private")
 
 for w in warnings:
     print("WARNING:", w)
